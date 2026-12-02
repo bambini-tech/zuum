@@ -1,0 +1,44 @@
+name: ci
+
+# Pull requests and main. The workflow token can only read the repository:
+# no job here writes, comments, publishes or deploys, and none needs secrets,
+# so a pull request from a fork gets nothing worth stealing.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Secret scan
+        run: node scripts/scan-secrets.mjs
+
+      - name: Install (exact lockfile, no install scripts)
+        if: hashFiles('package-lock.json') != ''
+        run: npm ci --ignore-scripts
+
+      - name: Audit dependencies
+        if: hashFiles('package-lock.json') != ''
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Test
+        if: hashFiles('package.json') != ''
+        run: npm test --if-present

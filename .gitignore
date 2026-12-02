@@ -1,0 +1,29 @@
+# Secrets: never in the repo. A leaked CoinGecko key takes the hackathon entry out,
+# and anyone could spend its credits. Keys live in Railway's variables and in a
+# local .env that git never sees.
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.keystore
+secrets/
+id_*
+
+# Dependencies and builds
+node_modules/
+dist/
+coverage/
+.cache/
+
+# Recorded trades live on a Railway volume, never in git
+data/
+*.sqlite
+*.sqlite-journal
+*.db
+
+# Local noise
+.DS_Store
+*.log
+.vscode/
+.idea/

@@ -1,0 +1,27 @@
+# Dependency updates and vulnerability fixes.
+# Weekly during the hackathon, grouped into one pull request per ecosystem, so
+# updates get reviewed instead of ignored. Security fixes for known
+# vulnerabilities come separately and are not held to this schedule.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps"
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci"
+    groups:
+      github-actions:
+        patterns: ["*"]
