@@ -26,9 +26,9 @@ export function makeField(cv, opt) {
 
   function area() {
     const W = cv.clientWidth, H = cv.clientHeight, r = s => { const el = $(s); if (!el) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? b : null; };
-    const band = r('.band'), L = r('#listpane'), R = r('#sidepane'), foot = 44;
+    const band = r('.band'), L = r('#listpane'), R = r('#sidepane'), intro = r('#intro'), foot = 44;
     const phone = W < 720;
-    const sheet = L || R, top = (band ? band.bottom : 60) + (phone ? 8 : 18), bot = phone && sheet ? sheet.top - 12 : H - foot - 14;
+    const sheet = L || R, top = (intro ? intro.bottom : band ? band.bottom : 60) + (phone ? 8 : 18), bot = phone && sheet ? sheet.top - 12 : H - foot - 14;
     const left = !phone && L ? L.right + 18 : 12, right = !phone && R ? R.left - 18 : W - 12;
     return { left, right, top, bot, W, H };
   }
