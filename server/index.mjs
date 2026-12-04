@@ -23,6 +23,8 @@ import { makeLive, TFS } from './data.mjs';
 import { demo } from './demo.mjs';
 import { Recorder } from './recorder.mjs';
 import { B58 } from './parse.mjs';
+import { isCrawler, previewFor, withPreview, PLAIN } from './preview.mjs';
+import { wantedCandle, candlePath } from '../public/lib/link.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const VERSION = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -135,10 +137,35 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
     } catch (e) { return fail(res, e); }
   }
 
+  /* ZUUM's public address, for the preview tags: PUBLIC_ORIGIN, else the
+     request's own host when it looks like one. */
+  const originOf = req => {
+    if (config.origin) return config.origin;
+    const host = String(req.headers.host || '');
+    return /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) ? (config.trustProxy ? 'https://' : 'http://') + host : 'https://zuum.digitaldon.net';
+  };
+  const pathOf = url => {
+    if (!url.pathname.startsWith('/t/')) return url.pathname === '/index.html' ? '/' : url.pathname;
+    const w = wantedCandle(url.search);
+    return w.at ? candlePath(url.pathname.slice(3).replace(/\/$/, ''), w.tf || '1h', w.at) : url.pathname;
+  };
+  let page = null;
+  async function routePage(req, res, url) {
+    page ??= await readFile(join(ROOT, 'index.html'), 'utf8');
+    let meta = PLAIN;
+    if (url.pathname.startsWith('/w/')) meta = await previewFor(api, url.pathname, '');
+    else if (url.pathname.startsWith('/t/') && isCrawler(req.headers['user-agent']) && limiter.hit('preview:' + visitorKey(ipOf(req)), 30)) {
+      meta = await previewFor(api, url.pathname, url.search);
+    }
+    base(res);
+    res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
+    res.end(req.method === 'HEAD' ? undefined : withPreview(page, meta, originOf(req), pathOf(url)));
+  }
+
   async function routeStatic(req, res, url) {
     let p = decodeURIComponent(url.pathname);
-    // deep links: /t/<mint> and /w/<wallet> are the page itself
-    if (p === '/' || /^\/(t|w)\/[1-9A-HJ-NP-Za-km-z]{32,44}\/?$/.test(p)) p = '/index.html';
+    // the page itself: /, and the deep links /t/<mint> and /w/<wallet>
+    if (p === '/' || p === '/index.html' || /^\/(t|w)\/[1-9A-HJ-NP-Za-km-z]{32,44}\/?$/.test(p)) return routePage(req, res, url);
     if (p.split('/').some(s => s.startsWith('.'))) return notFound(res);
     const file = normalize(join(ROOT, p));
     if (!file.startsWith(ROOT + sep)) return notFound(res);
