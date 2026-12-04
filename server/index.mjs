@@ -147,7 +147,7 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
       if (!st.isFile()) return notFound(res);
       const body = await readFile(file);
       base(res);
-      res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream', 'Cache-Control': extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600' });
+      res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream', 'Cache-Control': ['.html', '.js', '.css'].includes(extname(file)) ? 'no-cache' : 'public, max-age=86400' });
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch { notFound(res); }
   }
