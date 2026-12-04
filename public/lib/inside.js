@@ -1,0 +1,107 @@
+/* What is inside a candle: ZUUM's own reading of CoinGecko's trades.
+   Pure functions, no DOM, so the page and node --test share them.
+
+   A candle is [t0, open, high, low, close, volume] (ms, USD).
+   A trade is { id, t, buy, usd, price, wallet, tx } (see server/parse.mjs). */
+
+export const short = a => (a && a.length > 10 ? a.slice(0, 4) + '…' + a.slice(-4) : a || '');
+
+export function usd(v) {
+  if (v == null || !Number.isFinite(v)) return '–';
+  const a = Math.abs(v), s = v < 0 ? '-' : '';
+  if (a >= 1e9) return s + '$' + (a / 1e9).toFixed(2) + 'B';
+  if (a >= 1e6) return s + '$' + (a / 1e6).toFixed(2) + 'M';
+  if (a >= 1e4) return s + '$' + (a / 1e3).toFixed(1) + 'K';
+  if (a >= 1e3) return s + '$' + (a / 1e3).toFixed(2) + 'K';
+  if (a >= 1) return s + '$' + a.toFixed(0);
+  return s + '$' + a.toFixed(2);
+}
+
+/* Trades of one candle, grouped by wallet and side, biggest first. */
+export function group(trades) {
+  const m = new Map();
+  for (const x of trades) {
+    const k = x.wallet + (x.buy ? ':b' : ':s');
+    const e = m.get(k) || { a: x.wallet, buy: x.buy, usd: 0, n: 0, first: x.t, last: x.t };
+    e.usd += x.usd; e.n++; e.first = Math.min(e.first, x.t); e.last = Math.max(e.last, x.t);
+    m.set(k, e);
+  }
+  const blocks = [...m.values()].sort((a, b) => b.usd - a.usd);
+  const buys = blocks.filter(b => b.buy), sells = blocks.filter(b => !b.buy);
+  return { blocks, buys, sells, bv: buys.reduce((s, b) => s + b.usd, 0), sv: sells.reduce((s, b) => s + b.usd, 0) };
+}
+
+/* How far a candle's trades can be trusted to be all of them:
+   'all'  every trade in the candle is held (the newest read or the recorder reaches back past it)
+   'big'  the newest trades plus every trade over the size floor
+   'none' older than the trade window: nothing to show */
+export function coverageOf(t0, t1, meta = {}) {
+  const { completeFrom, bigFrom, recordedFrom } = meta;
+  if ((completeFrom != null && completeFrom <= t0) || (recordedFrom != null && recordedFrom <= t0)) return 'all';
+  if ((bigFrom != null && bigFrom <= t1) || (completeFrom != null && completeFrom < t1)) return 'big';
+  return 'none';
+}
+
+/* Labels are ZUUM's own: who a wallet is, read from CoinGecko's data. */
+export function labelsFor(block, res, top = {}) {
+  const out = [];
+  const tr = (top.traders || []).findIndex(x => x.a === block.a);
+  const ho = (top.holders || []).find(x => x.a === block.a);
+  const total = res.bv + res.sv;
+  if (block.usd >= 5000 && block.usd >= total * 0.15) out.push({ k: 'whale', t: 'Whale', key: true });
+  if (tr >= 0) out.push({ k: 'trader', t: `Top trader #${tr + 1}`, key: true });
+  if (ho) out.push({ k: 'holder', t: ho.pct != null ? `Holds ${ho.pct.toFixed(ho.pct < 1 ? 2 : 1)}%` : 'Top holder', key: false });
+  if (block.n >= 6) out.push({ k: 'bot', t: `Busy: ${block.n} trades`, key: false });
+  if (res.blocks.some(b => b.a === block.a && b.buy !== block.buy)) out.push({ k: 'both', t: 'Both sides', key: false });
+  return out;
+}
+
+/* One candle opened: its trades, grouped, with coverage and labels. */
+export function inside(candle, tfMs, trades, meta = {}, top = {}) {
+  const [t0, o, h, l, c, v] = candle, t1 = t0 + tfMs;
+  const mine = trades.filter(x => x.t >= t0 && x.t < t1);
+  const g = group(mine);
+  const res = { t0, t1, o, h, l, c, v, ch: o ? (c - o) / o : 0, up: c >= o, n: mine.length, ...g };
+  res.state = coverageOf(t0, t1, meta);
+  if (!mine.length && res.state !== 'all') res.state = 'none';
+  const shown = res.bv + res.sv;
+  res.cov = v > 0 ? Math.max(0, Math.min(100, Math.round((shown / v) * 100))) : (mine.length ? 100 : 0);
+  res.bigTradeUsd = meta.bigTradeUsd || 500;
+  for (const b of res.blocks) b.labels = labelsFor(b, res, top);
+  return res;
+}
+
+/* The sentence a candle opens with. */
+export function finding(res) {
+  if (!res.n) return res.state === 'none' ? 'Older than the trade window: no wallets to show for this candle.' : 'No trades in this candle.';
+  const up = res.up, lead = up ? res.buys : res.sells, lv = up ? res.bv : res.sv, ov = up ? res.sv : res.bv;
+  const verb = up ? 'bought' : 'sold', side = up ? 'buying' : 'selling';
+  if (!lead.length) return `No ${up ? 'buys' : 'sells'} held for this candle: ${up ? 'sellers' : 'buyers'} did all ${usd(ov)} of it.`;
+  const big = lead[0], share = big.usd / (lv || 1);
+  let s;
+  if (share >= 0.5) s = `One wallet, ${short(big.a)}, did ${Math.round(share * 100)}% of the ${side}: ${usd(big.usd)}.`;
+  else if (lead.length >= 15 && lead.slice(0, 3).reduce((a, b) => a + b.usd, 0) / lv < 0.35) s = `A crowd: ${lead.length} wallets ${verb}, none above ${Math.max(1, Math.round(share * 100))}%.`;
+  else {
+    const k = Math.min(3, lead.length), top = lead.slice(0, k).reduce((a, b) => a + b.usd, 0);
+    s = `${k} wallet${k > 1 ? 's' : ''} did ${Math.round((top / lv) * 100)}% of the ${side}. The largest, ${short(big.a)}, ${verb} ${usd(big.usd)} alone.`;
+  }
+  if (ov > lv * 1.15) s += ` ${up ? 'Sellers' : 'Buyers'} traded more (${usd(ov)}), yet price ${up ? 'rose' : 'fell'}.`;
+  return s;
+}
+
+/* The candles a wallet traded in, for Follow. */
+export function candlesOf(wallet, candles, tfMs, trades) {
+  const hit = new Set(trades.filter(x => x.wallet === wallet).map(x => x.t));
+  const out = new Set();
+  for (let i = 0; i < candles.length; i++) {
+    const t0 = candles[i][0], t1 = t0 + tfMs;
+    for (const t of hit) if (t >= t0 && t < t1) { out.add(i); break; }
+  }
+  return out;
+}
+
+/* The field's ring: 24 h buyers against sellers, as a share of buyers. */
+export const pressure = it => {
+  const b = it.buyers || it.buys || 0, s = it.sellers || it.sells || 0;
+  return b + s ? b / (b + s) : 0.5;
+};

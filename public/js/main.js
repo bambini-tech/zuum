@@ -1,0 +1,397 @@
+/* ZUUM by DigitalDon: zoom into any Solana candle and see who moved it.
+   Home field → token card → Scan → the chart in a glass window → anchor a
+   candle → scroll in → the candle in 3D, its wallets inside → a wallet's scan. */
+import { $, $$, esc, price, pct, usd, short, logoHTML, toast, B58 } from './dom.js';
+import * as API from './api.js';
+import { store } from './store.js';
+import { water, logoHue } from './water.js';
+import { makeField } from './field.js';
+import { makeChart } from './chart.js';
+import { makeCinema } from './cinema.js';
+import { renderWallet } from './wallet.js';
+import { inside, candlesOf } from '../lib/inside.js';
+
+const TF = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
+const A = {
+  demo: false, list: 'trending', items: [], view: 'home',
+  tok: null, tf: TF[store.tf] ? store.tf : '1h', candles: [], tr: null, top: {}, counts: [], memo: new Map(), from: null,
+  wallet: null, back: null, peek: null, load: 0, unWallet: null,
+};
+
+/* ---------- status, footer ---------- */
+API.status().then(s => {
+  A.demo = !!s.demo; $('#demo').hidden = !A.demo;
+  $('#ver').textContent = 'ZUUM v' + s.version;
+}).catch(() => {});
+
+/* ---------- the field and the list ---------- */
+const field = makeField($('#fcv'), { onPick: (t, at) => peek(t, at) });
+
+function rowHTML(t, sel) {
+  return `<button class="row" data-mint="${esc(t.mint)}" aria-current="${sel === t.mint}">${logoHTML(t)}`
+    + `<span class="row__t"><span class="row__s">${esc(t.symbol)}</span><span class="row__n">${esc(t.name)}</span></span>`
+    + `<span class="row__v"><span class="row__p">$${price(t.price)}</span><span class="row__c ${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)}</span></span></button>`;
+}
+async function loadList(k) {
+  A.list = k;
+  $$('#lists .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.list === k)));
+  $('#rows').innerHTML = '<div class="skel"></div>'.repeat(8);
+  try {
+    const d = await API.field(k);
+    if (A.list !== k) return;
+    A.items = d.items || [];
+    $('#rows').innerHTML = A.items.length ? A.items.map(t => rowHTML(t, A.peek?.mint)).join('') : '<p class="empty">Nothing on this list right now.</p>';
+    field.set(A.items);
+    if (d.stale) toast('CoinGecko is slow to answer: showing the last list ZUUM read.');
+  } catch (e) {
+    $('#rows').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+  }
+}
+$('#lists').addEventListener('click', e => { const b = e.target.closest('[data-list]'); if (b) loadList(b.dataset.list); });
+$('#rows').addEventListener('click', e => {
+  const b = e.target.closest('[data-mint]'); if (!b) return;
+  const t = A.items.find(x => x.mint === b.dataset.mint); if (!t) return;
+  const r = b.getBoundingClientRect(); peek(t, { row: r });
+});
+
+/* ---------- watchlist and recent ---------- */
+function side() {
+  const row = (t, rm) => `<div class="row row--s" data-mint="${esc(t.mint)}" role="button" tabindex="0">${logoHTML(t)}<span class="row__t"><span class="row__s">${esc(t.symbol)}</span><span class="row__n">${esc(t.name)}</span></span><span></span>`
+    + (rm ? `<button class="row__x" data-unwatch="${esc(t.mint)}" aria-label="Remove ${esc(t.symbol)} from the watchlist">×</button>` : '<span></span>') + '</div>';
+  $('#wcount').textContent = store.watch.length || '';
+  $('#watch').innerHTML = store.watch.length ? store.watch.map(t => row(t, true)).join('') : '<p class="empty">Watch a token from its card and it waits here.</p>';
+  $('#recent').innerHTML = store.recent.length ? store.recent.map(t => row(t, false)).join('') : '<p class="empty">Tokens you scan show up here.</p>';
+  $('#clr').hidden = !store.recent.length;
+}
+$('#sidepane').addEventListener('click', e => {
+  const x = e.target.closest('[data-unwatch]');
+  if (x) { store.unwatch(x.dataset.unwatch); side(); return; }
+  const r = e.target.closest('[data-mint]'); if (!r) return;
+  const t = [...store.watch, ...store.recent].find(q => q.mint === r.dataset.mint);
+  if (t) openToken(t);
+});
+$('#sidepane').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.row')) e.target.click(); });
+$('#clr').addEventListener('click', () => { store.clearRecent(); side(); });
+$('#watchbtn').addEventListener('click', () => { const on = document.body.classList.toggle('side'); $('#watchbtn').setAttribute('aria-pressed', String(on)); field.relayout(); });
+
+/* ---------- search: a name, a symbol, a mint or a wallet ---------- */
+let qT = 0, qN = 0, sItems = [];
+const sres = $('#sres'), q = $('#q');
+q.addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(runSearch, 260); });
+q.addEventListener('focus', () => { if (q.value.trim().length >= 2) runSearch(); });
+q.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { q.blur(); sres.hidden = true; }
+  if (e.key === 'Enter') { const first = sres.querySelector('[data-pick]'); if (first) first.click(); else runSearch(); }
+  if (e.key === 'ArrowDown') { const f = sres.querySelector('button'); if (f) { e.preventDefault(); f.focus(); } }
+});
+sres.addEventListener('keydown', e => {
+  const bs = $$('button', sres), i = bs.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' && i < bs.length - 1) { e.preventDefault(); bs[i + 1].focus(); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); (i > 0 ? bs[i - 1] : q).focus(); }
+  if (e.key === 'Escape') { sres.hidden = true; q.focus(); }
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#search')) sres.hidden = true; });
+async function runSearch() {
+  const s = q.value.trim(), n = ++qN;
+  if (s.length < 2) { sres.hidden = true; return; }
+  sres.hidden = false; sres.innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  try {
+    const d = await API.search(s);
+    if (n !== qN) return;
+    sItems = d.items || [];
+    let h = sItems.map((t, k) => rowHTML(t).replace('class="row"', `class="row" data-pick="${k}"`)).join('');
+    if (B58.test(s)) h += `<button class="row" data-wallet="${esc(s)}"><span class="logo" aria-hidden="true">◎</span><span class="row__t"><span class="row__s">Scan this wallet</span><span class="row__n mono">${esc(short(s))}</span></span><span class="row__v"><span class="lbl">Wallet</span></span></button>`;
+    sres.innerHTML = h || `<p class="empty">No Solana token matches “${esc(s)}”. Try a symbol, a name, or paste a mint or wallet address.</p>`;
+  } catch (e) {
+    if (n !== qN) return;
+    sres.innerHTML = (B58.test(s) ? `<button class="row" data-wallet="${esc(s)}"><span class="logo" aria-hidden="true">◎</span><span class="row__t"><span class="row__s">Scan this wallet</span><span class="row__n mono">${esc(short(s))}</span></span><span></span></button>` : '') + `<p class="empty">${esc(e.message)}</p>`;
+  }
+}
+sres.addEventListener('click', e => {
+  const w = e.target.closest('[data-wallet]');
+  if (w) { sres.hidden = true; q.value = ''; openWallet(w.dataset.wallet, null); return; }
+  const b = e.target.closest('[data-pick]'); if (!b) return;
+  const t = sItems[+b.dataset.pick]; sres.hidden = true; q.blur(); if (t) openToken(t);
+});
+
+/* ---------- the token card ---------- */
+const pk = $('#peek');
+async function peek(t, at) {
+  A.peek = t; $$('#rows .row').forEach(r => r.setAttribute('aria-current', String(r.dataset.mint === t.mint)));
+  const w = store.watching(t.mint);
+  pk.innerHTML = `<div class="pk__h">${logoHTML(t, 'lg')}<div><div class="pk__s">${esc(t.symbol)}</div><span class="pk__n">${esc(t.name)}</span></div><button class="chip chip--x" data-p="close" aria-label="Close">✕</button></div>`
+    + `<div class="pk__p"><b>$${price(t.price)}</b><span class="${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)} 24h</span></div>`
+    + `<svg class="spark" viewBox="0 0 300 54" preserveAspectRatio="none" aria-hidden="true"></svg>`
+    + `<div class="facts"><div><b>${usd(t.liq)}</b><i>Liquidity</i></div><div><b>${usd(t.vol24)}</b><i>Volume 24h</i></div><div><b data-f="gt">…</b><i>GT score</i></div>`
+    + `<div><b data-f="top10">…</b><i>Top 10 hold</i></div><div><b data-f="mint">…</b><i>Mint auth.</i></div><div><b data-f="freeze">…</b><i>Freeze auth.</i></div></div>`
+    + `<div class="pk__b"><button class="btn" data-p="scan">Scan</button><button class="btn btn--ghost" data-p="watch" aria-pressed="${w}">${w ? '★ Watching' : '☆ Watch'}</button></div>`
+    + `<p class="pk__m">Market data and safety facts from CoinGecko · GeckoTerminal.</p>`;
+  pk.hidden = false;
+  place(at);
+  const mint = t.mint;
+  API.token(mint).then(d => {
+    if (A.peek?.mint !== mint || !d) return;
+    const s = d.safety || {}, set = (k, v) => { const el = pk.querySelector(`[data-f="${k}"]`); if (el) el.textContent = v; };
+    set('gt', s.gtScore != null ? Math.round(s.gtScore) : '–');
+    set('top10', s.top10 != null ? Math.round(s.top10) + '%' : '–');
+    set('mint', s.mintAuthority == null ? '–' : s.mintAuthority ? 'Active' : 'Renounced');
+    set('freeze', s.freezeAuthority == null ? '–' : s.freezeAuthority ? 'Active' : 'Renounced');
+    A.peek = { ...t, ...d, logo: t.logo || d.logo };
+  }).catch(() => ['gt', 'top10', 'mint', 'freeze'].forEach(k => { const el = pk.querySelector(`[data-f="${k}"]`); if (el) el.textContent = '–'; }));
+  API.ohlcv(mint, '1h').then(d => {
+    if (A.peek?.mint !== mint) return;
+    const c = (d.candles || []).slice(-48); if (c.length < 2) return;
+    const lo = Math.min(...c.map(x => x[3])), hi = Math.max(...c.map(x => x[2])) || 1, rg = hi - lo || hi * 0.01;
+    const pts = c.map((x, k) => `${((k / (c.length - 1)) * 300).toFixed(1)},${(50 - ((x[4] - lo) / rg) * 46).toFixed(1)}`).join(' ');
+    const up = c[c.length - 1][4] >= c[0][1];
+    pk.querySelector('.spark').innerHTML = `<polyline points="${pts}" fill="none" stroke="${up ? '#2e9b72' : '#cf5a5d'}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  }).catch(() => {});
+}
+function place(at) {
+  if (innerWidth < 720) return; // the phone pins it above the sheet (CSS)
+  const W = innerWidth, H = innerHeight, w = pk.offsetWidth || 340, h = pk.offsetHeight || 360;
+  let x, y;
+  if (at?.row) { x = at.row.right + 16; y = at.row.top - 20; }
+  else if (at) { x = at.x + at.r + 18; y = at.y - h / 2; if (x + w > W - 300) x = at.x - at.r - 18 - w; }
+  else { x = (W - w) / 2; y = (H - h) / 2; }
+  pk.style.left = Math.max(16, Math.min(W - w - 16, x)) + 'px';
+  pk.style.top = Math.max(72, Math.min(H - h - 48, y)) + 'px';
+}
+function closePeek() { pk.hidden = true; A.peek = null; $$('#rows .row').forEach(r => r.setAttribute('aria-current', 'false')); }
+pk.addEventListener('click', e => {
+  const b = e.target.closest('[data-p]'); if (!b || !A.peek) return;
+  if (b.dataset.p === 'close') closePeek();
+  else if (b.dataset.p === 'scan') openToken(A.peek);
+  else if (b.dataset.p === 'watch') { const on = store.toggleWatch(A.peek); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '★ Watching' : '☆ Watch'; side(); }
+});
+
+/* ---------- the chart window ---------- */
+const win = $('#win'), chartEl = $('#chart'), cview = $('#cview'), wview = $('#wview'), hint = $('#hint'), cstate = $('#cstate');
+const chart = makeChart($('#ccv'), {
+  openable: i => (A.counts[i] || 0) > 0,
+  trades: i => A.counts[i] || 0,
+  notOpenable: () => toast('No wallets this far back: CoinGecko keeps the last 24 hours of trades.'),
+  onAnchor: () => setHint(),
+  onOpen: (i, rect) => openCandle(i, rect),
+  hint: () => setHint(),
+});
+function setHint() {
+  const i = chart.anchor;
+  hint.textContent = i == null ? 'Scroll to zoom · drag to pan · click a candle to anchor it'
+    : (A.counts[i] || 0) > 0 ? 'Anchored · scroll in: the chart closes in, then the candle opens'
+      : 'Anchored · no wallets this far back (24 h of trades)';
+}
+const cinema = makeCinema(cview, {
+  at: i => resOf(i),
+  count: () => A.candles.length,
+  candle: i => A.candles[i],
+  sym: () => A.tok?.symbol || '',
+  tf: () => A.tf,
+  stack: () => store.stack,
+  setStack: s => store.setStack(s),
+  trader: a => (A.top.traders || []).find(x => x.a === a),
+  reach: a => candlesOf(a, A.candles, TF[A.tf], A.tr?.trades || []).size,
+  following: () => store.follow,
+  onFollow: a => { store.setFollow(a); followRings(); toast(a ? `Following ${short(a)}: rings mark its candles on the chart.` : 'Stopped following.'); },
+  onScan: a => openWallet(a, 'candle'),
+  onStep: i => { chart.state.anchor = i; crumbs(); },
+  onExit: () => { cview.hidden = true; chartEl.classList.remove('off'); A.view = 'chart'; chart.anchorAt(cinema.i); setHint(); crumbs(); },
+});
+function resOf(i) {
+  const c = A.candles[i]; if (!c || !A.tr) return null;
+  const k = A.tf + ':' + i;
+  if (!A.memo.has(k)) A.memo.set(k, inside(c, TF[A.tf], A.tr.trades, A.tr, A.top));
+  return A.memo.get(k);
+}
+function followRings() {
+  const f = store.follow;
+  chart.setFollow(f && A.tr ? candlesOf(f, A.candles, TF[A.tf], A.tr.trades) : new Set());
+}
+function countTrades() {
+  const tfm = TF[A.tf], tr = A.tr?.trades || [], c = A.candles;
+  A.counts = new Array(c.length).fill(0); A.memo.clear();
+  if (!c.length || !tr.length) { A.from = null; return; }
+  const t0 = c[0][0];
+  for (const x of tr) { const i = Math.floor((x.t - t0) / tfm); if (i >= 0 && i < c.length && x.t >= c[i][0] && x.t < c[i][0] + tfm) A.counts[i]++; }
+  A.from = Math.min(...tr.map(x => x.t));
+}
+
+function trail() {
+  const t = A.tok;
+  if (!t) { $('#trail').innerHTML = `<span class="logo" aria-hidden="true">◎</span><div class="trail__t"><div class="trail__s">Wallet</div><div class="crumbs" id="crumbs"></div></div>`; crumbs(); return; }
+  $('#trail').innerHTML = `${logoHTML(t)}<div class="trail__t"><div class="trail__s">${esc(t.symbol)} <span class="trail__n">${esc(t.name)}</span></div><div class="crumbs" id="crumbs"></div></div>`;
+  crumbs();
+}
+function crumbs() {
+  const el = $('#crumbs'); if (!el) return;
+  const parts = [];
+  if (A.tok) parts.push(A.view === 'chart' ? '<b>Chart</b>' : '<button data-c="chart">Chart</button>');
+  if (A.tok && (A.view === 'candle' || (A.view === 'wallet' && A.back === 'candle'))) {
+    const c = A.candles[cinema.i], lab = c ? new Date(c[0]).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+    parts.push(A.view === 'candle' ? `<b>Candle ${esc(lab)}</b>` : `<button data-c="candle">Candle ${esc(lab)}</button>`);
+  }
+  if (A.view === 'wallet') parts.push(`<b>Wallet ${esc(short(A.wallet))}</b>`);
+  el.innerHTML = parts.join('<span aria-hidden="true">›</span>');
+}
+$('#win').addEventListener('click', e => {
+  const c = e.target.closest('[data-c]'); if (!c) return;
+  if (c.dataset.c === 'chart') backToChart();
+  if (c.dataset.c === 'candle') walletBack();
+});
+function tape(t) {
+  const cell = (v, l) => `<div><b>${v}</b><i>${l}</i></div>`;
+  $('#tape').innerHTML = !t ? '' : cell('$' + price(t.price), 'Price') + cell(`<span class="${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)}</span>`, '24h')
+    + cell(usd(t.liq), 'Liquidity') + cell(usd(t.vol24), 'Volume 24h') + cell(usd(t.mcap), 'Market cap');
+}
+
+function showWin() {
+  closePeek(); sres.hidden = true;
+  win.hidden = false;
+}
+async function tintFor(t) {
+  const want = t?.mint;
+  let hue = t?.logo ? await logoHue(t.logo) : null;
+  if (hue == null && A.demo && t?.mint) hue = [...t.mint].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+  if (A.tok?.mint === want || (!A.tok && !want)) water.tint(hue);
+}
+
+async function openToken(t, push = true) {
+  const n = ++A.load;
+  A.tok = { ...t }; A.view = 'chart'; A.back = null; A.wallet = null; A.candles = []; A.tr = null; A.top = {}; A.counts = []; A.memo.clear();
+  if (A.unWallet) { A.unWallet(); A.unWallet = null; }
+  showWin(); trail(); tape(A.tok);
+  $$('#tfs .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tf === A.tf)));
+  $('#tfs').hidden = false; $('#zi').hidden = false; $('#zo').hidden = false; $('#wstar').hidden = false;
+  $('#pop').hidden = false; $('#pop').href = '/t/' + t.mint;
+  $('#wstar').setAttribute('aria-pressed', String(store.watching(t.mint)));
+  chartEl.classList.remove('off'); cview.hidden = true; wview.hidden = true; cinema.on = false;
+  cstate.hidden = false; cstate.innerHTML = '<span><span class="spin"></span>Reading the chart from CoinGecko…</span>';
+  hint.hidden = true;
+  if (push) history.pushState({ t: t.mint }, '', '/t/' + t.mint);
+  document.title = `${t.symbol || 'Token'} · ZUUM`;
+  tintFor(A.tok);
+  API.token(t.mint).then(d => { if (n !== A.load || !d) return; A.tok = { ...A.tok, ...d, logo: A.tok.logo || d.logo }; trail(); tape(A.tok); store.seen(A.tok); side(); if (!t.logo && d.logo) tintFor(A.tok); }).catch(() => { if (n === A.load) store.seen(A.tok), side(); });
+  try {
+    const [o, tr] = await Promise.all([API.ohlcv(t.mint, A.tf), API.trades(t.mint).catch(e => ({ error: e.message, trades: [] }))]);
+    if (n !== A.load) return;
+    A.candles = o.candles || []; A.tr = tr;
+    if (!A.candles.length) { cstate.innerHTML = '<span>CoinGecko has no candles for this token yet.</span>'; return; }
+    countTrades();
+    cstate.hidden = true; hint.hidden = false;
+    chart.set(A.candles, TF[A.tf], A.tf, A.from); followRings(); setHint();
+    if (tr.error) toast('Trades did not load: the chart works, its candles cannot open yet.');
+    API.top(t.mint).then(tp => { if (n === A.load) { A.top = tp || {}; A.memo.clear(); } }).catch(() => {});
+  } catch (e) {
+    if (n === A.load) cstate.innerHTML = `<span>${esc(e.message)}</span>`;
+  }
+}
+async function switchTf(tf) {
+  if (!A.tok || tf === A.tf) return;
+  A.tf = tf; store.setTf(tf);
+  $$('#tfs .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tf === tf)));
+  if (A.view !== 'chart') forceChart();
+  const n = A.load;
+  try {
+    const o = await API.ohlcv(A.tok.mint, tf);
+    if (n !== A.load) return;
+    A.candles = o.candles || []; countTrades(); chart.set(A.candles, TF[tf], tf, A.from); followRings(); setHint();
+  } catch (e) { toast(e.message); }
+}
+$('#tfs').addEventListener('click', e => { const b = e.target.closest('[data-tf]'); if (b) switchTf(b.dataset.tf); });
+$('#zi').addEventListener('click', () => { if (A.view === 'candle') cinema.zoom(0.3); else chart.zoom(-1); });
+$('#zo').addEventListener('click', () => { if (A.view === 'candle') cinema.zoom(-0.3); else chart.zoom(1); });
+$('#wstar').addEventListener('click', () => { if (!A.tok) return; const on = store.toggleWatch(A.tok); $('#wstar').setAttribute('aria-pressed', String(on)); side(); toast(on ? `${A.tok.symbol} is on your watchlist.` : `${A.tok.symbol} left your watchlist.`); });
+$('#wclose').addEventListener('click', () => closeWin());
+
+function openCandle(i, rect) {
+  const res = resOf(i); if (!res) return;
+  A.view = 'candle'; chartEl.classList.add('off'); cview.hidden = false; wview.hidden = true; hint.hidden = true;
+  cinema.open(i, rect); crumbs();
+}
+function backToChart() {
+  if (A.view === 'candle') { cinema.close(); return; }
+  if (A.view === 'wallet' && A.tok) forceChart();
+}
+function forceChart() {
+  if (A.unWallet) { A.unWallet(); A.unWallet = null; }
+  wview.hidden = true; cview.hidden = true; cinema.on = false; chartEl.classList.remove('off');
+  A.view = 'chart'; hint.hidden = false; tbar(true); chart.draw(); setHint(); crumbs();
+}
+function closeWin() {
+  if (A.unWallet) { A.unWallet(); A.unWallet = null; }
+  A.load++; A.tok = null; A.view = 'home'; cinema.on = false; win.hidden = true;
+  water.tint(null); document.title = 'ZUUM by DigitalDon';
+  if (location.pathname !== '/') history.pushState({}, '', '/');
+}
+function tbar(on) { for (const s of ['#tfs', '#zi', '#zo', '#wstar', '#pop']) $(s).hidden = !on || !A.tok; }
+
+/* ---------- the wallet scan ---------- */
+async function openWallet(addr, back, push = true) {
+  const n = ++A.load;
+  if (!A.tok) back = null;
+  A.wallet = addr; A.back = back; A.view = 'wallet';
+  if (!back) { A.tok = null; water.tint(null); }
+  showWin(); trail(); if (!A.tok) tape(null); tbar(false);
+  chartEl.classList.add('off'); cview.hidden = true; cinema.on = back === 'candle' ? cinema.on : false; hint.hidden = true;
+  wview.hidden = false; wview.innerHTML = '<p class="wstate"><span><span class="spin"></span>Scanning the wallet through CoinGecko…</span></p>';
+  crumbs();
+  if (push && !back) history.pushState({ w: addr }, '', '/w/' + addr);
+  if (!back) document.title = `Wallet ${short(addr)} · ZUUM`;
+  try {
+    const w = await API.wallet(addr);
+    if (n !== A.load) return;
+    const tr = (A.top.traders || []).findIndex(x => x.a === addr);
+    A.unWallet = renderWallet(wview, w, { here: A.tok?.mint, label: tr >= 0 && A.tok ? `Top trader #${tr + 1} of ${A.tok.symbol}` : null, onToken: mint => openHolding(mint, w) });
+  } catch (e) {
+    if (n === A.load) wview.innerHTML = `<p class="wstate"><span>${esc(e.message)}</span></p>`;
+  }
+}
+function openHolding(mint, w) {
+  const h = (w.holdings || []).find(x => x.mint === mint) || {};
+  openToken({ mint, symbol: h.symbol, name: h.name, price: h.price, ch24: h.ch24, liq: h.liq });
+}
+function walletBack() {
+  if (A.unWallet) { A.unWallet(); A.unWallet = null; }
+  if (A.back === 'candle') { A.view = 'candle'; wview.hidden = true; cview.hidden = false; cinema.on = true; tbar(true); crumbs(); return; }
+  if (A.back === 'chart' || A.tok) { backToChart(); return; }
+  closeWin();
+}
+
+/* ---------- keys, history, the loop ---------- */
+document.addEventListener('keydown', e => {
+  const typing = e.target.matches('input, textarea');
+  if (e.key === '/' && !typing) { e.preventDefault(); q.focus(); q.select(); return; }
+  if (typing) return;
+  if (e.key === 'Escape') {
+    if (!pk.hidden) closePeek();
+    else if (A.view === 'wallet') walletBack();
+    else if (A.view === 'candle') cinema.close();
+    else if (A.view === 'chart') closeWin();
+    return;
+  }
+  if (A.view === 'candle' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); cinema.step(e.key === 'ArrowLeft' ? -1 : 1); }
+  if (A.view === 'candle' && (e.key === '+' || e.key === '=' || e.key === '-')) cinema.zoom(e.key === '-' ? -0.3 : 0.3);
+  if (A.view === 'chart' && (e.key === '+' || e.key === '=' || e.key === '-')) chart.zoom(e.key === '-' ? 1 : -1);
+});
+function route(push) {
+  const m = location.pathname.match(/^\/(t|w)\/([1-9A-HJ-NP-Za-km-z]{32,44})\/?$/);
+  if (!m) { if (!win.hidden) closeWin(); return; }
+  if (m[1] === 't') { const t = A.items.find(x => x.mint === m[2]) || store.watch.find(x => x.mint === m[2]) || store.recent.find(x => x.mint === m[2]) || { mint: m[2], symbol: '', name: '' }; openToken(t, push); }
+  else openWallet(m[2], null, push);
+}
+addEventListener('popstate', () => route(false));
+
+function loop(ms) {
+  water.frame(ms);
+  if (!document.hidden) {
+    if (win.hidden) field.frame(ms / 1000);
+    if (A.view === 'candle' && cinema.on) cinema.frame();
+  }
+  requestAnimationFrame(loop);
+if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema };
+}
+
+side();
+loadList('trending').then(() => route(false));
+requestAnimationFrame(loop);
+if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema };
