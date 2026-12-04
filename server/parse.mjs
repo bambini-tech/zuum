@@ -1,0 +1,197 @@
+/* CoinGecko's answers, turned into ZUUM's own small shapes. Pure functions:
+   no network, no clock, tested in test/parse.test.mjs. Anything missing reads
+   as null, never as zero or "safe". */
+
+export const QUOTES = new Set([
+  'So11111111111111111111111111111111111111112',  // wrapped SOL
+  '11111111111111111111111111111111',             // native SOL
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
+]);
+export const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+export const num = v => {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const addrOf = id => (typeof id === 'string' && id.startsWith('solana_') ? id.slice(7) : null);
+
+/** Pool lists (trending, new, megafilter, search) into field items, one per base token. */
+export function fieldFromPools(json) {
+  const tokens = new Map();
+  for (const t of json?.included || []) if (t?.attributes?.address) tokens.set(t.id, t.attributes);
+  const out = [], seen = new Set();
+  for (const p of json?.data || []) {
+    const a = p?.attributes || {};
+    const baseId = p?.relationships?.base_token?.data?.id;
+    const base = tokens.get(baseId) || {};
+    const mint = base.address || addrOf(baseId);
+    if (!mint || !B58.test(mint) || QUOTES.has(mint) || seen.has(mint)) continue;
+    seen.add(mint);
+    const tx = a.transactions?.h24 || {};
+    out.push({
+      mint,
+      symbol: String(base.symbol || (a.name || '').split('/')[0] || '').trim().slice(0, 24),
+      name: String(base.name || a.name || '').slice(0, 64),
+      price: num(a.base_token_price_usd),
+      ch1: num(a.price_change_percentage?.h1),
+      ch24: num(a.price_change_percentage?.h24),
+      liq: num(a.reserve_in_usd),
+      vol24: num(a.volume_usd?.h24),
+      mcap: num(a.market_cap_usd) ?? num(a.fdv_usd),
+      buys: num(tx.buys), sells: num(tx.sells), buyers: num(tx.buyers), sellers: num(tx.sellers),
+      pool: a.address || null,
+      dex: p?.relationships?.dex?.data?.id || null,
+      created: a.pool_created_at || null,
+      logo: null,
+    });
+  }
+  return out;
+}
+
+/** Logos from a tokens/multi answer, keyed by mint. */
+export function logosFromMulti(json) {
+  const m = new Map();
+  for (const t of json?.data || []) {
+    const a = t?.attributes || {};
+    if (a.address && typeof a.image_url === 'string' && /^https:\/\//.test(a.image_url)) m.set(a.address, a.image_url);
+  }
+  return m;
+}
+
+/** One token: its market data and top pool, plus the safety facts from /info. */
+export function tokenSummary(tokJson, infoJson) {
+  const a = tokJson?.data?.attributes || {};
+  const pool = (tokJson?.included || []).find(x => x?.type === 'pool')?.attributes || {};
+  const i = infoJson?.data?.attributes || {};
+  const dist = i.holders?.distribution_percentage || {};
+  return {
+    mint: a.address || null,
+    symbol: String(a.symbol || '').slice(0, 24),
+    name: String(a.name || '').slice(0, 64),
+    logo: typeof a.image_url === 'string' && /^https:\/\//.test(a.image_url) ? a.image_url : null,
+    price: num(a.price_usd),
+    ch24: num(pool.price_change_percentage?.h24),
+    liq: num(a.total_reserve_in_usd),
+    vol24: num(a.volume_usd?.h24),
+    mcap: num(a.market_cap_usd) ?? num(a.fdv_usd),
+    pool: pool.address || null,
+    safety: {
+      gtScore: num(i.gt_score),
+      verified: i.gt_verified === true,
+      mintAuthority: i.mint_authority ?? null,
+      freezeAuthority: i.freeze_authority ?? null,
+      honeypot: i.is_honeypot ?? null,
+      top10: num(dist.top_10),
+      holders: num(i.holders?.count),
+    },
+  };
+}
+
+/** Candles as [ms, open, high, low, close, volumeUsd], oldest first. */
+export function candles(json) {
+  const list = json?.data?.attributes?.ohlcv_list || [];
+  return list
+    .map(r => [num(r[0]) * 1000, num(r[1]), num(r[2]), num(r[3]), num(r[4]), num(r[5]) ?? 0])
+    .filter(c => c.slice(0, 5).every(v => v != null))
+    .sort((x, y) => x[0] - y[0]);
+}
+
+/** One trade, seen from `mint`: a buy when the token is what came out. */
+export function tradeOf(row, mint) {
+  const a = row?.attributes || {};
+  const t = Date.parse(a.block_timestamp || '');
+  const usd = num(a.volume_in_usd);
+  if (!Number.isFinite(t) || usd == null || usd < 0) return null;
+  const buy = a.to_token_address === mint ? true : a.from_token_address === mint ? false : a.kind === 'buy';
+  const wallet = String(a.tx_from_address || '');
+  if (!B58.test(wallet)) return null;
+  return {
+    id: String(row.id || `${a.tx_hash}:${a.block_number}`),
+    t,
+    buy,
+    usd,
+    price: num(buy ? a.price_to_in_usd : a.price_from_in_usd),
+    wallet,
+    tx: String(a.tx_hash || ''),
+  };
+}
+
+export function tradesFrom(json, mint) {
+  return (json?.data || []).map(r => tradeOf(r, mint)).filter(Boolean);
+}
+
+/** Several trade lists into one, without duplicates, newest first. */
+export function mergeTrades(...lists) {
+  const m = new Map();
+  for (const l of lists) for (const t of l || []) if (t && !m.has(t.id)) m.set(t.id, t);
+  return [...m.values()].sort((a, b) => b.t - a.t);
+}
+
+/** Top traders and holders: only addresses and a number each, for labels. */
+export function topLists(tradersJson, holdersJson) {
+  const traders = (tradersJson?.data?.attributes?.traders || [])
+    .filter(x => B58.test(x?.address || ''))
+    .map(x => ({ a: x.address, realized: num(x.realized_pnl_usd) }));
+  const holders = (holdersJson?.data?.attributes?.holders || [])
+    .filter(x => B58.test(x?.address || ''))
+    .map(x => ({ a: x.address, pct: num(x.percentage), label: x.label ? String(x.label).slice(0, 40) : null }));
+  return { traders, holders };
+}
+
+/** A wallet: what it holds, how each position did, the swaps behind it. */
+export function walletSummary(address, balJson, pnlJson, tradesJson) {
+  const b = balJson?.data?.attributes || {};
+  const p = pnlJson?.data?.attributes || {};
+  const stats = new Map();
+  for (const s of p.token_stats || []) {
+    if (!s?.address) continue;
+    stats.set(s.address, {
+      realized: num(s.realized_pnl_usd), unrealized: num(s.unrealized_pnl_usd),
+      buyUsd: num(s.total_buy_usd), sellUsd: num(s.total_sell_usd),
+      buys: num(s.total_buy_count), sells: num(s.total_sell_count), symbol: s.symbol || null,
+    });
+  }
+  const holdings = (b.balances || [])
+    .filter(h => !h.network || h.network === 'solana')
+    .map(h => {
+      const st = stats.get(h.address) || {};
+      return {
+        mint: h.address,
+        symbol: String(h.symbol || '').slice(0, 24),
+        name: String(h.name || '').slice(0, 64),
+        value: num(h.value_usd),           // null: CoinGecko could not value it
+        price: num(h.price_usd),
+        ch24: num(h.h24_price_change_percentage),
+        liq: num(h.total_reserve_in_usd),
+        unrealized: st.unrealized ?? null,
+        realized: st.realized ?? null,
+      };
+    })
+    .sort((x, y) => (y.value ?? -1) - (x.value ?? -1));
+  const symbolOf = m => holdings.find(h => h.mint === m)?.symbol || stats.get(m)?.symbol || (m ? m.slice(0, 4) + '…' : '?');
+  const swaps = [];
+  for (const r of tradesJson?.data || []) {
+    const a = r?.attributes || {};
+    const t = Date.parse(a.block_timestamp || '');
+    const from = a.from_token_address, to = a.to_token_address;
+    if (!Number.isFinite(t) || (!from && !to)) continue;
+    const buy = QUOTES.has(from) ? true : QUOTES.has(to) ? false : a.kind === 'buy';
+    const mint = buy ? to : from;
+    swaps.push({ t, buy, mint: mint || null, symbol: symbolOf(mint), usd: num(a.volume_in_usd), tx: String(a.tx_hash || '') });
+  }
+  swaps.sort((x, y) => y.t - x.t);
+  let closed = 0, won = 0;
+  for (const s of stats.values()) if (s.realized != null && s.sellUsd) { closed += 1; if (s.realized > 0) won += 1; }
+  return {
+    address,
+    value: num(b.total_value_usd),
+    holdings: holdings.slice(0, 50),
+    realized: num(p.total_realized_pnl_usd),
+    unrealized: num(p.total_unrealized_pnl_usd),
+    tokens: num(p.total_tokens),
+    winShare: closed ? Math.round((won / closed) * 100) : null,   // ZUUM's own reading
+    swaps: swaps.slice(0, 30),
+  };
+}
