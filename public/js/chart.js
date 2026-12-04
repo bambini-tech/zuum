@@ -5,6 +5,7 @@
 import { price, fit, REDUCED } from './dom.js';
 import { INK, UP, DN, pill } from './g3d.js';
 
+const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const PR = 74, PB = 28, PT = 34, OPEN_AT = 3.05, OPEN_PUSH = 150;
 
 export function makeChart(cv, opt) {
@@ -74,7 +75,7 @@ export function makeChart(cv, opt) {
     // the anchor's label, and the hovered candle's numbers
     if (S.anchor != null && S.anchor >= i0 && S.anchor <= i1) {
       const d = c[S.anchor], xa = x(S.anchor), ok = opt.openable(S.anchor);
-      const txt = !ok ? 'ANCHORED · NO WALLETS THIS FAR BACK' : S.cnt <= OPEN_AT ? 'KEEP SCROLLING IN' : 'ANCHORED · SCROLL IN TO ZUUM';
+      const txt = !ok ? 'ANCHORED · NO WALLETS THIS FAR BACK' : S.cnt <= OPEN_AT ? 'KEEP SCROLLING IN' : TOUCH ? 'ANCHORED · PINCH IN' : 'ANCHORED · SCROLL IN OR DOUBLE-CLICK';
       g.font = '500 11px ui-monospace,"SF Mono",Menlo,monospace';
       const w = g.measureText(txt).width + 18, right = xa + bw / 2 + 12;
       pill(g, right + w < pw ? right : Math.max(8, xa - bw / 2 - 12 - w), Math.max(PT + 14, y(d[2])), txt, null, true);
@@ -149,6 +150,13 @@ export function makeChart(cv, opt) {
     opt.onAnchor(S.anchor); draw();
   };
   cv.addEventListener('pointerup', up);
+  // a double click opens a candle at once
+  cv.addEventListener('dblclick', e => {
+    const i = idxAt(e); if (i == null) return;
+    S.anchor = i; S.acc = 0; opt.onAnchor(i); draw();
+    if (!opt.openable(i)) { opt.notOpenable(); return; }
+    opt.onOpen(i, S.rect);
+  });
   cv.addEventListener('pointercancel', e => { S.pts.delete(e.pointerId); S.pinch = null; S.drag = null; });
   cv.addEventListener('pointerleave', () => { if (S.hover != null) { S.hover = null; draw(); } });
   new ResizeObserver(() => draw()).observe(cv);
@@ -167,6 +175,12 @@ export function makeChart(cv, opt) {
     anchorAt(i) {
       // back from Cinema: close in around the candle that was open
       S.anchor = i; S.acc = 0; S.cnt = 5; S.end = i + 0.5 + S.cnt / 2; draw();
+    },
+    /* open the anchored candle without scrolling in */
+    open() {
+      if (S.anchor == null) return false;
+      if (!opt.openable(S.anchor)) { opt.notOpenable(); return false; }
+      draw(); opt.onOpen(S.anchor, S.rect); return true;
     },
     get anchor() { return S.anchor; },
     get rect() { return S.rect; },
