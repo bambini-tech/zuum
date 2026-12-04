@@ -52,7 +52,8 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    straight into that candle. **Share** makes a picture of it for a post: the
    3D candle, its finding, buys against sells, the DigitalDon mark and
    CoinGecko's credit. The picture is drawn in the browser; nothing is
-   uploaded.
+   uploaded. Posted on X, Telegram or Discord, a candle link unfurls with the
+   candle's finding as its description.
 
 | The chart, a candle anchored | Inside the candle, a wallet picked |
 |---|---|
@@ -142,6 +143,7 @@ never printed).
 | `COINGECKO_API_KEY` | Your CoinGecko key (Analyst plan). Server-side only. |
 | `COINGECKO_BASE` | API host (`https://pro-api.coingecko.com/api/v3`) |
 | `PORT` | Port to listen on |
+| `PUBLIC_ORIGIN` | ZUUM's public address, for link previews |
 | `DATA_DIR` | Where recorded trades are kept (a volume in production) |
 | `RECORD_TOKENS`, `RECORD_INTERVAL_S` | Mints whose trades are recorded, and how often |
 | `DAILY_CREDIT_CAP`, `RATE_PER_MINUTE`, `WALLET_PER_MINUTE` | Spending guards: credits a day, requests per visitor a minute |
@@ -180,7 +182,7 @@ reporting).
 ## Layout
 
 ```
-server/     node:http server: API routes, CoinGecko allowlist, cache, limits, recorder, demo data
+server/     node:http server: API routes, CoinGecko allowlist, cache, limits, recorder, link previews, demo data
 public/     the app: index.html, css/, js/ (field, chart, cinema, wallet, share, water), lib/ (inside.js, link.js)
 test/       node --test: parsing, limits, server, the candle reading, the page
 scripts/    probe (live API check), scan-secrets
