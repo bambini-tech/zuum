@@ -76,7 +76,10 @@ export function makeLive({ get, cache, config, recorder }) {
           get(`/onchain/networks/solana/tokens/${mint}/info`),
         ]);
         if (tok.status !== 'fulfilled') throw tok.reason;
-        return tokenSummary(tok.value, info.status === 'fulfilled' ? info.value : null);
+        const s = tokenSummary(tok.value, info.status === 'fulfilled' ? info.value : null);
+        // an empty answer is "not found", never a token without an address
+        if (s.mint !== mint && !s.symbol && s.price == null) { const e = new Error('token not found'); e.status = 404; throw e; }
+        return { ...s, mint };
       });
     },
 

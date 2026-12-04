@@ -15,14 +15,16 @@ export const num = v => {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
+/* CoinGecko's lists, or nothing: a missing or odd field never breaks a read */
+const arr = v => (Array.isArray(v) ? v : []);
 const addrOf = id => (typeof id === 'string' && id.startsWith('solana_') ? id.slice(7) : null);
 
 /** Pool lists (trending, new, megafilter, search) into field items, one per base token. */
 export function fieldFromPools(json) {
   const tokens = new Map();
-  for (const t of json?.included || []) if (t?.attributes?.address) tokens.set(t.id, t.attributes);
+  for (const t of arr(json?.included)) if (t?.attributes?.address) tokens.set(t.id, t.attributes);
   const out = [], seen = new Set();
-  for (const p of json?.data || []) {
+  for (const p of arr(json?.data)) {
     const a = p?.attributes || {};
     const baseId = p?.relationships?.base_token?.data?.id;
     const base = tokens.get(baseId) || {};
@@ -53,7 +55,7 @@ export function fieldFromPools(json) {
 /** Logos from a tokens/multi answer, keyed by mint. */
 export function logosFromMulti(json) {
   const m = new Map();
-  for (const t of json?.data || []) {
+  for (const t of arr(json?.data)) {
     const a = t?.attributes || {};
     if (a.address && typeof a.image_url === 'string' && /^https:\/\//.test(a.image_url)) m.set(a.address, a.image_url);
   }
@@ -63,7 +65,7 @@ export function logosFromMulti(json) {
 /** One token: its market data and top pool, plus the safety facts from /info. */
 export function tokenSummary(tokJson, infoJson) {
   const a = tokJson?.data?.attributes || {};
-  const pool = (tokJson?.included || []).find(x => x?.type === 'pool')?.attributes || {};
+  const pool = arr(tokJson?.included).find(x => x?.type === 'pool')?.attributes || {};
   const i = infoJson?.data?.attributes || {};
   const dist = i.holders?.distribution_percentage || {};
   return {
@@ -91,8 +93,9 @@ export function tokenSummary(tokJson, infoJson) {
 
 /** Candles as [ms, open, high, low, close, volumeUsd], oldest first. */
 export function candles(json) {
-  const list = json?.data?.attributes?.ohlcv_list || [];
+  const list = arr(json?.data?.attributes?.ohlcv_list);
   return list
+    .filter(Array.isArray)
     .map(r => [num(r[0]) * 1000, num(r[1]), num(r[2]), num(r[3]), num(r[4]), num(r[5]) ?? 0])
     .filter(c => c.slice(0, 5).every(v => v != null))
     .sort((x, y) => x[0] - y[0]);
@@ -119,22 +122,22 @@ export function tradeOf(row, mint) {
 }
 
 export function tradesFrom(json, mint) {
-  return (json?.data || []).map(r => tradeOf(r, mint)).filter(Boolean);
+  return arr(json?.data).map(r => tradeOf(r, mint)).filter(Boolean);
 }
 
 /** Several trade lists into one, without duplicates, newest first. */
 export function mergeTrades(...lists) {
   const m = new Map();
-  for (const l of lists) for (const t of l || []) if (t && !m.has(t.id)) m.set(t.id, t);
+  for (const l of lists) for (const t of arr(l)) if (t && !m.has(t.id)) m.set(t.id, t);
   return [...m.values()].sort((a, b) => b.t - a.t);
 }
 
 /** Top traders and holders: only addresses and a number each, for labels. */
 export function topLists(tradersJson, holdersJson) {
-  const traders = (tradersJson?.data?.attributes?.traders || [])
+  const traders = arr(tradersJson?.data?.attributes?.traders)
     .filter(x => B58.test(x?.address || ''))
     .map(x => ({ a: x.address, realized: num(x.realized_pnl_usd) }));
-  const holders = (holdersJson?.data?.attributes?.holders || [])
+  const holders = arr(holdersJson?.data?.attributes?.holders)
     .filter(x => B58.test(x?.address || ''))
     .map(x => ({ a: x.address, pct: num(x.percentage), label: x.label ? String(x.label).slice(0, 40) : null }));
   return { traders, holders };
@@ -145,7 +148,7 @@ export function walletSummary(address, balJson, pnlJson, tradesJson) {
   const b = balJson?.data?.attributes || {};
   const p = pnlJson?.data?.attributes || {};
   const stats = new Map();
-  for (const s of p.token_stats || []) {
+  for (const s of arr(p.token_stats)) {
     if (!s?.address) continue;
     stats.set(s.address, {
       realized: num(s.realized_pnl_usd), unrealized: num(s.unrealized_pnl_usd),
@@ -153,7 +156,7 @@ export function walletSummary(address, balJson, pnlJson, tradesJson) {
       buys: num(s.total_buy_count), sells: num(s.total_sell_count), symbol: s.symbol || null,
     });
   }
-  const holdings = (b.balances || [])
+  const holdings = arr(b.balances)
     .filter(h => !h.network || h.network === 'solana')
     .map(h => {
       const st = stats.get(h.address) || {};
@@ -172,7 +175,7 @@ export function walletSummary(address, balJson, pnlJson, tradesJson) {
     .sort((x, y) => (y.value ?? -1) - (x.value ?? -1));
   const symbolOf = m => holdings.find(h => h.mint === m)?.symbol || stats.get(m)?.symbol || (m ? m.slice(0, 4) + '…' : '?');
   const swaps = [];
-  for (const r of tradesJson?.data || []) {
+  for (const r of arr(tradesJson?.data)) {
     const a = r?.attributes || {};
     const t = Date.parse(a.block_timestamp || '');
     const from = a.from_token_address, to = a.to_token_address;
