@@ -283,7 +283,7 @@ async function openToken(t, push = true, want = null) {
   if (push) history.pushState({ t: t.mint }, '', '/t/' + t.mint);
   document.title = `${t.symbol || 'Token'} · ZUUM`;
   tintFor(A.tok);
-  API.token(t.mint).then(d => { if (n !== A.load || !d) return; A.tok = { ...A.tok, ...d, logo: A.tok.logo || d.logo }; trail(); tape(A.tok); store.seen(A.tok); side(); if (!t.logo && d.logo) tintFor(A.tok); }).catch(() => { if (n === A.load) store.seen(A.tok), side(); });
+  API.token(t.mint).then(d => { if (n !== A.load || !d) return; const got = Object.fromEntries(Object.entries(d).filter(([, v]) => v != null)); A.tok = { ...A.tok, ...got, mint: A.tok.mint, logo: A.tok.logo || d.logo }; trail(); tape(A.tok); store.seen(A.tok); side(); if (!t.logo && d.logo) tintFor(A.tok); }).catch(() => { if (n === A.load) store.seen(A.tok), side(); });
   try {
     const [o, tr] = await Promise.all([API.ohlcv(t.mint, A.tf), API.trades(t.mint).catch(e => ({ error: e.message, trades: [] }))]);
     if (n !== A.load) return;
