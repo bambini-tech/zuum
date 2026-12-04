@@ -165,7 +165,12 @@ body.tinted .ground::before { opacity: .35; }
   position: absolute; left: 50%; bottom: calc(var(--foot) + 4px); transform: translateX(-50%); margin: 0; white-space: nowrap;
   font: 500 9px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); pointer-events: none;
 }
-body.win-open .fcap, body.win-open .tip { display: none; }
+body.win-open .fcap, body.win-open .tip, body.win-open .intro { display: none; }
+.intro { --il: calc(var(--gut) + var(--lw) + 18px); --ir: calc(var(--gut) + var(--rw) + 18px); position: absolute; left: var(--il); right: var(--ir); top: calc(var(--band) + 26px); margin: 0 auto; max-width: 560px; text-align: center; pointer-events: none; }
+.intro__h { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; color: var(--ink); text-wrap: balance; }
+.intro__steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 12px 0 0; padding: 0; list-style: none; font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+.intro__steps li { display: flex; align-items: center; gap: 7px; }
+.intro__steps b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 600; letter-spacing: 0; }
 .tip { position: absolute; z-index: 5; width: 232px; padding: 12px 14px; border-radius: 16px; pointer-events: none; background: var(--pane-solid); font-size: 12.5px; }
 .tip b { font-size: 14px; }
 .tip p { margin: 6px 0 0; color: var(--ink-2); }
@@ -385,6 +390,7 @@ body.win-open .fcap, body.win-open .tip { display: none; }
 @media (max-width: 920px) {
   .pane--r { display: none; }
   .tape { display: none; }
+  .intro { --ir: 18px; }
 }
 
 /* phone: the list is a sheet, the watchlist swaps in for it */
@@ -399,6 +405,9 @@ body.win-open .fcap, body.win-open .tip { display: none; }
   body.side .pane--l { display: none; }
   body.side .pane--r { display: flex; }
   .fcap { display: none; }
+  .intro { --il: var(--gut); --ir: var(--gut); top: calc(var(--band) + 8px); }
+  .intro__h { font-size: 15px; }
+  .intro__steps { display: none; }
   .peek { left: var(--gut) !important; right: var(--gut); top: auto !important; bottom: calc(var(--foot) + 10px); width: auto; }
   .win { top: calc(var(--band) + 6px); left: 6px; right: 6px; bottom: 6px; border-radius: 20px; }
   .wh { flex-wrap: wrap; gap: 8px; padding: 10px; min-height: 0; }
