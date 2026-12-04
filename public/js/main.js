@@ -1,7 +1,7 @@
 /* ZUUM by DigitalDon: zoom into any Solana candle and see who moved it.
    Home field → token card → Scan → the chart in a glass window → anchor a
    candle → scroll in → the candle in 3D, its wallets inside → a wallet's scan. */
-import { $, $$, esc, price, pct, usd, short, logoHTML, toast, B58 } from './dom.js';
+import { $, $$, esc, price, pct, usd, short, logoHTML, toast, B58, REDUCED } from './dom.js';
 import * as API from './api.js';
 import { store } from './store.js';
 import { water, logoHue } from './water.js';
@@ -16,7 +16,7 @@ import { candlePath, wantedCandle } from '../lib/link.js';
 const TF = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 const A = {
   demo: false, list: 'trending', items: [], view: 'home',
-  tok: null, tf: TF[store.tf] ? store.tf : '1h', candles: [], tr: null, top: {}, counts: [], memo: new Map(), from: null,
+  tok: null, tf: TF[store.tf] ? store.tf : '1h', candles: [], tr: null, top: {}, counts: [], vols: [], memo: new Map(), from: null,
   wallet: null, back: null, peek: null, load: 0, unWallet: null,
 };
 
@@ -168,7 +168,7 @@ pk.addEventListener('click', e => {
 });
 
 /* ---------- the chart window ---------- */
-const win = $('#win'), chartEl = $('#chart'), cview = $('#cview'), wview = $('#wview'), hint = $('#hint'), cstate = $('#cstate');
+const acts = $('#cacts'), win = $('#win'), chartEl = $('#chart'), cview = $('#cview'), wview = $('#wview'), hint = $('#hint'), cstate = $('#cstate');
 const chart = makeChart($('#ccv'), {
   openable: i => (A.counts[i] || 0) > 0,
   trades: i => A.counts[i] || 0,
@@ -178,10 +178,20 @@ const chart = makeChart($('#ccv'), {
   hint: () => setHint(),
 });
 function setHint() {
-  const i = chart.anchor;
-  hint.textContent = i == null ? 'Scroll to zoom · drag to pan · click a candle to anchor it'
-    : (A.counts[i] || 0) > 0 ? 'Anchored · scroll in: the chart closes in, then the candle opens'
-      : 'Anchored · no wallets this far back (24 h of trades)';
+  const i = chart.anchor, ok = i != null && (A.counts[i] || 0) > 0;
+  const touch = matchMedia('(pointer: coarse)').matches;
+  hint.textContent = i == null ? (touch ? 'Pinch to zoom · tap a candle' : 'Scroll to zoom · drag to pan · click a candle to anchor it')
+    : ok ? (touch ? 'Anchored · pinch in or tap Open' : 'Anchored · scroll in, double-click or press Enter to open it')
+      : 'Anchored · no wallets this far back';
+  acts.hidden = !A.candles.length || !A.counts.some(n => n > 0);
+  $('#openc').hidden = !ok;
+}
+/* The candle with the most traded volume ZUUM can show: one click from the
+   chart to the most telling candle. */
+function busiest() {
+  let best = -1, bv = 0;
+  A.vols.forEach((v, i) => { if (v > bv) { bv = v; best = i; } });
+  return best;
 }
 const cinema = makeCinema(cview, {
   at: i => resOf(i),
@@ -212,10 +222,10 @@ function followRings() {
 }
 function countTrades() {
   const tfm = TF[A.tf], tr = A.tr?.trades || [], c = A.candles;
-  A.counts = new Array(c.length).fill(0); A.memo.clear();
+  A.counts = new Array(c.length).fill(0); A.vols = new Array(c.length).fill(0); A.memo.clear();
   if (!c.length || !tr.length) { A.from = null; return; }
   const t0 = c[0][0];
-  for (const x of tr) { const i = Math.floor((x.t - t0) / tfm); if (i >= 0 && i < c.length && x.t >= c[i][0] && x.t < c[i][0] + tfm) A.counts[i]++; }
+  for (const x of tr) { const i = Math.floor((x.t - t0) / tfm); if (i >= 0 && i < c.length && x.t >= c[i][0] && x.t < c[i][0] + tfm) { A.counts[i]++; A.vols[i] += x.usd || 0; } }
   A.from = Math.min(...tr.map(x => x.t));
 }
 
@@ -269,7 +279,7 @@ async function openToken(t, push = true, want = null) {
   $('#wstar').setAttribute('aria-pressed', String(store.watching(t.mint)));
   chartEl.classList.remove('off'); cview.hidden = true; wview.hidden = true; cinema.on = false;
   cstate.hidden = false; cstate.innerHTML = '<span><span class="spin"></span>Reading the chart from CoinGecko…</span>';
-  hint.hidden = true;
+  hint.hidden = true; acts.hidden = true;
   if (push) history.pushState({ t: t.mint }, '', '/t/' + t.mint);
   document.title = `${t.symbol || 'Token'} · ZUUM`;
   tintFor(A.tok);
@@ -312,6 +322,12 @@ $('#zi').addEventListener('click', () => { if (A.view === 'candle') cinema.zoom(
 $('#zo').addEventListener('click', () => { if (A.view === 'candle') cinema.zoom(-0.3); else chart.zoom(1); });
 $('#wstar').addEventListener('click', () => { if (!A.tok) return; const on = store.toggleWatch(A.tok); $('#wstar').setAttribute('aria-pressed', String(on)); side(); toast(on ? `${A.tok.symbol} is on your watchlist.` : `${A.tok.symbol} left your watchlist.`); });
 $('#wclose').addEventListener('click', () => closeWin());
+$('#openc').addEventListener('click', () => chart.open());
+$('#busiest').addEventListener('click', () => {
+  const i = busiest(); if (i < 0) return;
+  chart.anchorAt(i); setHint();
+  setTimeout(() => { if (A.view === 'chart' && chart.anchor === i) chart.open(); }, REDUCED ? 0 : 420);
+});
 
 function openCandle(i, rect) {
   const res = resOf(i); if (!res) return;
@@ -430,6 +446,7 @@ document.addEventListener('keydown', e => {
   if (A.view === 'candle' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); cinema.step(e.key === 'ArrowLeft' ? -1 : 1); }
   if (A.view === 'candle' && (e.key === '+' || e.key === '=' || e.key === '-')) cinema.zoom(e.key === '-' ? -0.3 : 0.3);
   if (A.view === 'chart' && (e.key === '+' || e.key === '=' || e.key === '-')) chart.zoom(e.key === '-' ? 1 : -1);
+  if (A.view === 'chart' && e.key === 'Enter' && chart.anchor != null && !e.target.closest('button, a')) { e.preventDefault(); chart.open(); }
 });
 function route(push) {
   const m = location.pathname.match(/^\/(t|w)\/([1-9A-HJ-NP-Za-km-z]{32,44})\/?$/);

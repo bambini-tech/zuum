@@ -31,7 +31,9 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    scroll to zoom, drag to pan, pinch on a phone, 1H / 4H / 1D.
 4. **Anchor a candle and scroll in.** A click picks one candle, its body and
    wicks only. Scrolling in then closes in on that candle, and past the last
-   step it opens.
+   step it opens. In a hurry: double-click a candle, press Enter, tap **Open
+   candle**, or **Busiest candle** to go straight to the candle with the most
+   traded volume ZUUM can show.
 5. **Look inside.** The candle stands in glass, full screen. Every wallet that
    traded it is a plate (or a column): buys and sells split, sized by USD.
    - The subtitle gives the finding.
