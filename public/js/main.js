@@ -9,7 +9,9 @@ import { makeField } from './field.js';
 import { makeChart } from './chart.js';
 import { makeCinema } from './cinema.js';
 import { renderWallet } from './wallet.js';
+import { shareCard } from './share.js';
 import { inside, candlesOf } from '../lib/inside.js';
+import { candlePath, wantedCandle } from '../lib/link.js';
 
 const TF = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 const A = {
@@ -194,8 +196,9 @@ const cinema = makeCinema(cview, {
   following: () => store.follow,
   onFollow: a => { store.setFollow(a); followRings(); toast(a ? `Following ${short(a)}: rings mark its candles on the chart.` : 'Stopped following.'); },
   onScan: a => openWallet(a, 'candle'),
-  onStep: i => { chart.state.anchor = i; crumbs(); },
-  onExit: () => { cview.hidden = true; chartEl.classList.remove('off'); A.view = 'chart'; chart.anchorAt(cinema.i); setHint(); crumbs(); },
+  onStep: i => { chart.state.anchor = i; crumbs(); here(i); },
+  onShare: () => openShare(),
+  onExit: () => { here(null); cview.hidden = true; chartEl.classList.remove('off'); A.view = 'chart'; chart.anchorAt(cinema.i); setHint(); crumbs(); },
 });
 function resOf(i) {
   const c = A.candles[i]; if (!c || !A.tr) return null;
@@ -255,7 +258,7 @@ async function tintFor(t) {
   if (A.tok?.mint === want || (!A.tok && !want)) water.tint(hue);
 }
 
-async function openToken(t, push = true) {
+async function openToken(t, push = true, want = null) {
   const n = ++A.load;
   A.tok = { ...t }; A.view = 'chart'; A.back = null; A.wallet = null; A.candles = []; A.tr = null; A.top = {}; A.counts = []; A.memo.clear();
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
@@ -280,7 +283,14 @@ async function openToken(t, push = true) {
     cstate.hidden = true; hint.hidden = false;
     chart.set(A.candles, TF[A.tf], A.tf, A.from); followRings(); setHint();
     if (tr.error) toast('Trades did not load: the chart works, its candles cannot open yet.');
-    API.top(t.mint).then(tp => { if (n === A.load) { A.top = tp || {}; A.memo.clear(); } }).catch(() => {});
+    const top = API.top(t.mint).then(tp => { if (n === A.load) { A.top = tp || {}; A.memo.clear(); } }).catch(() => {});
+    if (want?.at != null) {
+      // a shared link: straight into its candle, once the labels are in
+      const i = A.candles.findIndex(c => c[0] === want.at);
+      if (i < 0) { toast('That candle is not on this chart any more.'); here(null); }
+      else if (!(A.counts[i] > 0)) { chart.anchorAt(i); setHint(); toast('That candle has left the 24-hour trade window: its wallets are gone.'); here(null); }
+      else { await top; if (n === A.load) { chart.anchorAt(i); openCandle(i, null); } }
+    }
   } catch (e) {
     if (n === A.load) cstate.innerHTML = `<span>${esc(e.message)}</span>`;
   }
@@ -306,7 +316,15 @@ $('#wclose').addEventListener('click', () => closeWin());
 function openCandle(i, rect) {
   const res = resOf(i); if (!res) return;
   A.view = 'candle'; chartEl.classList.add('off'); cview.hidden = false; wview.hidden = true; hint.hidden = true;
-  cinema.open(i, rect); crumbs();
+  cinema.open(i, rect); crumbs(); here(i);
+}
+/* The address of what is on screen: an opened candle has its own link. */
+const candleUrl = i => candlePath(A.tok.mint, A.tf, A.candles[i][0]);
+function here(i) {
+  if (!A.tok) return;
+  const url = i == null || !A.candles[i] ? '/t/' + A.tok.mint : candleUrl(i);
+  $('#pop').href = url;
+  if (location.pathname + location.search !== url && /^\/t\//.test(location.pathname)) history.replaceState(history.state, '', url);
 }
 function backToChart() {
   if (A.view === 'candle') { cinema.close(); return; }
@@ -357,13 +375,53 @@ function walletBack() {
   closeWin();
 }
 
+/* ---------- share a candle ---------- */
+const sh = $('#share');
+let shUrl = null, shBlob = null;
+async function openShare() {
+  const i = cinema.i, res = resOf(i); if (!res || !A.tok) return;
+  const link = location.origin + candleUrl(i), sym = A.tok.symbol || short(A.tok.mint);
+  closeShare();
+  sh.hidden = false; sh.setAttribute('aria-busy', 'true');
+  sh.innerHTML = `<div class="sh__card"><div class="sh__h"><b>Share this candle</b><button class="chip chip--x" data-s="x" aria-label="Close">✕</button></div>`
+    + `<div class="sh__pic"><span class="spin"></span></div>`
+    + `<p class="sh__url" title="${esc(link)}">${esc(link.replace(/^https?:\/\//, ''))}</p>`
+    + `<div class="sh__b"><button class="btn" data-s="dl">Download image</button><button class="btn btn--ghost" data-s="link">Copy link</button><button class="btn btn--ghost" data-s="native" hidden>Share…</button></div>`
+    + `<p class="note">The picture is made in your browser. Nothing is uploaded.</p></div>`;
+  const blob = await shareCard({ scene: cinema.snapshot(), res, sym, name: A.tok.name, tf: A.tf, url: link, demo: A.demo });
+  if (sh.hidden || !blob) return;
+  shBlob = blob; shUrl = URL.createObjectURL(blob);
+  const img = new Image(); img.className = 'sh__img'; img.alt = `${sym} ${A.tf} candle: ${res.n} trades. Made by ZUUM from CoinGecko data.`; img.src = shUrl;
+  sh.querySelector('.sh__pic').replaceChildren(img); sh.removeAttribute('aria-busy');
+  const name = `zuum-${sym.replace(/[^a-z0-9]/gi, '').slice(0, 16) || 'token'}-${A.tf}-${new Date(res.t0).toISOString().slice(0, 16).replace(/\D/g, '')}.png`;
+  sh.dataset.name = name; sh.dataset.link = link;
+  const file = new File([blob], name, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) sh.querySelector('[data-s="native"]').hidden = false;
+  sh.querySelector('[data-s="dl"]').focus();
+}
+function closeShare() {
+  sh.hidden = true; sh.replaceChildren();
+  if (shUrl) URL.revokeObjectURL(shUrl);
+  shUrl = null; shBlob = null;
+}
+sh.addEventListener('click', e => {
+  if (e.target === sh) { closeShare(); return; }
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  const a = b.dataset.s, link = sh.dataset.link;
+  if (a === 'x') closeShare();
+  else if (a === 'dl' && shUrl) { const l = document.createElement('a'); l.href = shUrl; l.download = sh.dataset.name; document.body.append(l); l.click(); l.remove(); }
+  else if (a === 'link') navigator.clipboard?.writeText(link).then(() => toast('Link copied: it opens straight into this candle.'), () => toast(link));
+  else if (a === 'native' && shBlob) navigator.share({ files: [new File([shBlob], sh.dataset.name, { type: 'image/png' })], title: 'ZUUM', text: `Who moved this ${A.tok?.symbol || ''} candle`, url: link }).catch(() => {});
+});
+
 /* ---------- keys, history, the loop ---------- */
 document.addEventListener('keydown', e => {
   const typing = e.target.matches('input, textarea');
   if (e.key === '/' && !typing) { e.preventDefault(); q.focus(); q.select(); return; }
   if (typing) return;
   if (e.key === 'Escape') {
-    if (!pk.hidden) closePeek();
+    if (!sh.hidden) closeShare();
+    else if (!pk.hidden) closePeek();
     else if (A.view === 'wallet') walletBack();
     else if (A.view === 'candle') cinema.close();
     else if (A.view === 'chart') closeWin();
@@ -376,7 +434,12 @@ document.addEventListener('keydown', e => {
 function route(push) {
   const m = location.pathname.match(/^\/(t|w)\/([1-9A-HJ-NP-Za-km-z]{32,44})\/?$/);
   if (!m) { if (!win.hidden) closeWin(); return; }
-  if (m[1] === 't') { const t = A.items.find(x => x.mint === m[2]) || store.watch.find(x => x.mint === m[2]) || store.recent.find(x => x.mint === m[2]) || { mint: m[2], symbol: '', name: '' }; openToken(t, push); }
+  if (m[1] === 't') {
+    const t = A.items.find(x => x.mint === m[2]) || store.watch.find(x => x.mint === m[2]) || store.recent.find(x => x.mint === m[2]) || { mint: m[2], symbol: '', name: '' };
+    const w = wantedCandle(location.search);
+    if (w.tf) A.tf = w.tf;
+    openToken(t, push, w.at ? { at: w.at } : null);
+  }
   else openWallet(m[2], null, push);
 }
 addEventListener('popstate', () => route(false));
@@ -388,7 +451,6 @@ function loop(ms) {
     if (A.view === 'candle' && cinema.on) cinema.frame();
   }
   requestAnimationFrame(loop);
-if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema };
 }
 
 side();

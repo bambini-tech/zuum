@@ -48,6 +48,11 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
 7. **Scan the wallet.** Holdings are stacked as plates, tinted by profit or
    loss, next to open and closed PnL, the share of closed tokens in profit,
    tokens traded, and the latest swaps. Click a holding to open its chart.
+8. **Share a candle.** Every opened candle has its own link, which opens
+   straight into that candle. **Share** makes a picture of it for a post: the
+   3D candle, its finding, buys against sells, the DigitalDon mark and
+   CoinGecko's credit. The picture is drawn in the browser; nothing is
+   uploaded.
 
 | The chart, a candle anchored | Inside the candle, a wallet picked |
 |---|---|
@@ -176,7 +181,7 @@ reporting).
 
 ```
 server/     node:http server: API routes, CoinGecko allowlist, cache, limits, recorder, demo data
-public/     the app: index.html, css/, js/ (field, chart, cinema, wallet, water), lib/inside.js
+public/     the app: index.html, css/, js/ (field, chart, cinema, wallet, share, water), lib/ (inside.js, link.js)
 test/       node --test: parsing, limits, server, the candle reading, the page
 scripts/    probe (live API check), scan-secrets
 ```
