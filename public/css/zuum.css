@@ -165,6 +165,7 @@ body.tinted .ground::before { opacity: .35; }
   position: absolute; left: 50%; bottom: calc(var(--foot) + 4px); transform: translateX(-50%); margin: 0; white-space: nowrap;
   font: 500 9px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); pointer-events: none;
 }
+body.win-open .fcap, body.win-open .tip { display: none; }
 .tip { position: absolute; z-index: 5; width: 232px; padding: 12px 14px; border-radius: 16px; pointer-events: none; background: var(--pane-solid); font-size: 12.5px; }
 .tip b { font-size: 14px; }
 .tip p { margin: 6px 0 0; color: var(--ink-2); }

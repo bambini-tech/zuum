@@ -1,40 +1,187 @@
 # ZUUM by DigitalDon
 
-**Zoom into any candle and see who moved it.** Find a Solana token, press Scan,
-anchor a candle on its chart and scroll in: the candle opens in glass, with
-every wallet that traded it stacked inside.
+**Zoom into any Solana candle and see who moved it.**
+
+Find a token, press Scan, anchor a candle on its chart and scroll in. The
+candle opens in 3D with every wallet that traded it stacked inside: the side
+that moved the price on top, biggest first. One sentence tells you what
+happened ("3 wallets did 57% of the buying"). A click on a wallet shows who it
+is, and one more click scans its whole Solana portfolio.
 
 A new DigitalDon product, built for **Long Tail**, the Solana hackathon by
-CoinGecko API and Superteam (1 to 15 December 2026), in the Analytics, Data &
-Media track. Live at [zuum.digitaldon.net](https://zuum.digitaldon.net) once
-deployed.
+CoinGecko API and Superteam (1 to 15 December 2026), in the **Analytics, Data
+& Media** track. ZUUM was started on 1 December 2026 and everything in this
+repository was built during the hackathon.
 
-> In development. The sections below fill in as the build lands.
+Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
+
+![The discovery field: Solana tokens as bubbles, sized by liquidity, ringed by 24 h buyers against sellers](docs/1-home.webp)
+
+## What you can do with it
+
+1. **Discover.** The home field shows Solana tokens from CoinGecko's Trending,
+   New, Long tail (pools that pass `good_gt_score`) and Gainers lists. A
+   bubble's size is its liquidity. Its ring shows the last 24 hours of traders:
+   mint for buyers, coral for sellers. Search by name, symbol or mint, or paste
+   a wallet address.
+2. **Check the token.** Its card shows the price, a 48-hour line, liquidity,
+   volume, GT score, the share held by the top 10 holders, and whether the
+   mint and freeze authorities are still active.
+3. **Scan.** The chart opens in a glass window. It works like any chart:
+   scroll to zoom, drag to pan, pinch on a phone, 1H / 4H / 1D.
+4. **Anchor a candle and scroll in.** A click picks one candle, its body and
+   wicks only. Scrolling in then closes in on that candle, and past the last
+   step it opens.
+5. **Look inside.** The candle stands in glass, full screen. Every wallet that
+   traded it is a plate (or a column): buys and sells split, sized by USD.
+   - The subtitle gives the finding.
+   - The ring shows how much of the candle's volume is drawn.
+   - The two candles on each side stand at their real price level. ‹ › or the
+     arrow keys step through them without zooming out.
+6. **Meet the wallet.** Its card shows:
+   - ZUUM's labels: whale, top trader #n, holder %, busy, both sides;
+   - what it did in this candle and its share of that side;
+   - its realised PnL in the token, when CoinGecko lists it as a top trader;
+   - how many candles it traded.
+
+   **Follow** puts a ring on every candle that wallet traded.
+7. **Scan the wallet.** Holdings are stacked as plates, tinted by profit or
+   loss, next to open and closed PnL, the share of closed tokens in profit,
+   tokens traded, and the latest swaps. Click a holding to open its chart.
+
+| The chart, a candle anchored | Inside the candle, a wallet picked |
+|---|---|
+| ![The chart window with one candle anchored](docs/2-chart.webp) | ![The candle in 3D with its wallets stacked as plates, and a wallet's card](docs/3-candle.webp) |
+
+![A wallet scan: holdings stacked by value and tinted by PnL, KPIs, latest swaps](docs/4-wallet.webp)
+
+*Screenshots run on ZUUM's demo data (see Setup): fictional tokens and
+wallets in the live data's exact shapes.*
+
+## How CoinGecko API is used
+
+All market and onchain data in ZUUM comes from CoinGecko's API (Analyst plan,
+onchain endpoints on the `solana` network). The browser never calls CoinGecko
+and never sees the key. It talks to ZUUM's own server, which calls only the
+routes on an allowlist (`server/upstream.mjs`), caches every answer, and
+spends from a daily credit budget.
+
+| Endpoint | What it drives in ZUUM |
+|---|---|
+| `/onchain/networks/solana/trending_pools`, `/new_pools` | The Trending and New lists and the field's bubbles, including the 24 h buyers and sellers behind each ring |
+| `/onchain/pools/megafilter` (`networks=solana`, `checks=good_gt_score`, liquidity, volume, age and activity floors) | The Long tail list. Gainers ranks the Trending and Long tail tokens by 24 h change. |
+| `/onchain/search/pools` | Search by name or symbol |
+| `/onchain/networks/solana/tokens/multi/{mints}` | Logos for a whole list in one call. A logo's colour also tints the water behind its chart. |
+| `/onchain/networks/solana/tokens/{mint}` (`include=top_pools`) | The token card and the window's header: price, 24 h change, liquidity, volume, market cap |
+| `/onchain/networks/solana/tokens/{mint}/info` | Safety facts: GT score, mint and freeze authority, top-10 holder share |
+| `/onchain/networks/solana/tokens/{mint}/ohlcv/{hour,day}` | The candles: 1H, 4H (hour × 4) and 1D, 200 each |
+| `/onchain/networks/solana/tokens/{mint}/trades` | **What's inside a candle.** Each trade carries its wallet, side, USD size and time. ZUUM reads it twice: the newest trades, and every trade over $500 (`trade_volume_in_usd_greater_than`), so the big wallets of the whole day are in even when the newest 300 trades cover only a few hours. |
+| `/onchain/networks/solana/pools/{pool}/trades` | Fallback for the above, on the token's top pool |
+| `/onchain/networks/solana/tokens/{mint}/top_traders` | The "Top trader #n" label, and a wallet's realised PnL in the token |
+| `/onchain/networks/solana/tokens/{mint}/top_holders` | The "Holds n%" label |
+| `/onchain/wallets/{wallet}/balances?networks=solana` | The wallet scan's holdings, already priced |
+| `/onchain/wallets/{wallet}/pnl?networks=solana` | Open and closed PnL, per token and in total |
+| `/onchain/networks/solana/wallets/{wallet}/trades` | The wallet's latest swaps |
+| `/key` | The server's own credit check (`npm run probe`) |
+
+**Coverage.** CoinGecko keeps 24 hours of trades, so ZUUM opens candles inside
+that window, which the chart marks "Wallets inside". The ring in every candle
+shows how much of its CoinGecko volume the drawn trades account for, and
+whether every trade is held or only the newest plus the big ones. To keep
+candles complete past 24 hours, the server can record trades for chosen tokens
+from the day they are added (`RECORD_TOKENS`).
+
+**ZUUM's own reading.** The finding sentence, the labels (whale, busy, both
+sides, top trader, holder) and the profit share are ZUUM's computations on
+CoinGecko data, not CoinGecko fields. The app says so wherever they appear.
+CoinGecko is credited in the footer, on the token card, under each candle and
+in the wallet scan.
+
+## How Solana is used
+
+ZUUM is built entirely on Solana onchain data:
+
+- **Every token** is a Solana mint. Every chart is that mint's onchain OHLCV
+  across its pools.
+- **Every piece inside a candle is a Solana wallet**: the signer of real swaps
+  on Solana DEXs, read from onchain trades.
+- **Every wallet** can be scanned as a Solana account: its SPL holdings, its
+  PnL per token, its swaps. A link opens it on Solscan.
+- **Safety facts** come from the mint itself: mint authority, freeze authority,
+  holder concentration.
+
+ZUUM is **read-only on purpose**: no wallet connection, no signing, no
+transactions. Anyone can look inside any candle and any wallet without
+connecting anything.
 
 ## Setup
+
+You need Node 22 or newer. ZUUM has no runtime dependencies.
 
 ```bash
 git clone https://github.com/bambini-tech/zuum.git
 cd zuum
 cp env.example .env              # add your COINGECKO_API_KEY
+npm start                        # http://localhost:3000
+```
+
+Without a key, ZUUM runs on generated **demo data**: fictional tokens and
+wallets in exactly the live shapes, marked "Demo data" in the app. With a key,
+`npm run probe` checks the live API once (about a dozen credits, the key is
+never printed).
+
+`env.example` lists every setting:
+
+| Variable | What it does |
+|---|---|
+| `COINGECKO_API_KEY` | Your CoinGecko key (Analyst plan). Server-side only. |
+| `COINGECKO_BASE` | API host (`https://pro-api.coingecko.com/api/v3`) |
+| `PORT` | Port to listen on |
+| `DATA_DIR` | Where recorded trades are kept (a volume in production) |
+| `RECORD_TOKENS`, `RECORD_INTERVAL_S` | Mints whose trades are recorded, and how often |
+| `DAILY_CREDIT_CAP`, `RATE_PER_MINUTE`, `WALLET_PER_MINUTE` | Spending guards: credits a day, requests per visitor a minute |
+| `BIG_TRADE_USD` | Size floor of the second trades read |
+| `TRUST_PROXY` | Behind a proxy (Railway): read the visitor's IP from it |
+
+For development:
+
+```bash
+npm test                              # unit, server and page tests
+npm run dev                           # restart on change
 git config core.hooksPath .githooks   # secret scan before every commit
 ```
 
-## How CoinGecko API is used
-
-To come with the first build.
-
-## How Solana is used
-
-To come with the first build.
+**Deploy.** ZUUM runs on Railway with `railway.json`: start command
+`npm start`, health check `/health`. Set the variables above in Railway and
+mount a volume at `DATA_DIR` for the recorder.
 
 ## Security
 
-The CoinGecko key stays on the server: the browser only talks to ZUUM's own
-server, which adds the key on an allowlist of routes. Report a vulnerability
-privately, as described in [SECURITY.md](SECURITY.md).
+- **The key stays on the server.** The browser talks only to ZUUM's server,
+  which adds the key in a header for allowlisted routes only, and never logs it
+  or returns it.
+- **Spending is capped:** per-visitor rate limits, a daily credit cap, and
+  shared caches with in-flight deduplication.
+- **Strict content security policy:** the page runs only its own scripts and
+  styles and talks only to its own server. Token logos come through ZUUM's
+  server, from CoinGecko's image hosts only.
+- **Token text is never trusted:** names and symbols are always escaped.
+- **Leak checks:** a secret scan runs in CI and before every commit, and tests
+  hold the page to the policy.
+
+To report a vulnerability, follow [SECURITY.md](SECURITY.md) (private
+reporting).
+
+## Layout
+
+```
+server/     node:http server: API routes, CoinGecko allowlist, cache, limits, recorder, demo data
+public/     the app: index.html, css/, js/ (field, chart, cinema, wallet, water), lib/inside.js
+test/       node --test: parsing, limits, server, the candle reading, the page
+scripts/    probe (live API check), scan-secrets
+```
 
 ---
 
-A DigitalDon product · [digitaldon.net](https://digitaldon.net) · Data from
-[CoinGecko](https://www.coingecko.com/en/api)
+A [DigitalDon](https://digitaldon.net) product · Data provided by
+[CoinGecko](https://www.coingecko.com/en/api) · MIT licence
