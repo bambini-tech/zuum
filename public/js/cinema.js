@@ -149,7 +149,7 @@ export function makeCinema(host, opt) {
       + `<div class="tags">${b.labels.length ? b.labels.map(l => `<span class="tag${l.key ? ' tag--k' : ''}">${esc(l.t)}</span>`).join('') : '<span class="tag">Wallet</span>'}</div>`
       + `<dl class="kv"><dt>${b.buy ? 'Bought' : 'Sold'} in this candle</dt><dd class="${b.buy ? 'up' : 'dn'}">${usd(b.usd)}</dd><dt>Share of the ${b.buy ? 'buying' : 'selling'}</dt><dd>${Math.round((b.usd / (side || 1)) * 100)}%</dd><dt>Trades</dt><dd>${b.n} · ${esc(span)}</dd>`
       + (tr ? `<dt>Realised PnL in ${sym}</dt><dd class="${tr.realized >= 0 ? 'up' : 'dn'}">${tr.realized >= 0 ? '+' : '-'}${usd(Math.abs(tr.realized))}</dd>` : '')
-      + `<dt>Candles traded, last 24 h</dt><dd>${opt.reach(b.a)}</dd></dl>`
+      + `<dt>Candles traded, 24 h</dt><dd>${opt.reach(b.a)}</dd></dl>`
       + `<div class="pop__b"><button class="btn" data-v="scan">Scan wallet</button><button class="btn btn--ghost" data-v="follow" aria-pressed="${following}">${following ? 'Following' : 'Follow'}</button></div></div>`;
   }
 

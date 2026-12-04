@@ -112,7 +112,7 @@ export function makeChart(cv, opt) {
     let a, frac;
     if (S.anchor != null) { a = S.anchor + 0.5; frac = (a - start) / S.cnt; if (dY < 0) frac += (0.5 - frac) * 0.3; }
     else { frac = Math.max(0, Math.min(1, fx == null ? 0.85 : fx)); a = start + frac * S.cnt; }
-    const nc = Math.max(3, Math.min(n + 4, S.cnt * Math.exp(dY * 0.0018)));
+    const nc = Math.max(3, Math.min(n + 4, S.cnt * Math.exp(dY * (S.anchor != null && dY < 0 ? 0.0028 : 0.0018))));
     let ns = a - frac * nc; ns = Math.max(-nc * 0.3, Math.min(n - nc * 0.6, ns));
     S.cnt = nc; S.end = ns + nc;
     opt.hint(); draw();

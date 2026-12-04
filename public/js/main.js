@@ -246,7 +246,7 @@ function tape(t) {
 
 function showWin() {
   closePeek(); sres.hidden = true;
-  win.hidden = false;
+  win.hidden = false; document.body.classList.add('win-open');
 }
 async function tintFor(t) {
   const want = t?.mint;
@@ -319,7 +319,7 @@ function forceChart() {
 }
 function closeWin() {
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
-  A.load++; A.tok = null; A.view = 'home'; cinema.on = false; win.hidden = true;
+  A.load++; A.tok = null; A.view = 'home'; cinema.on = false; win.hidden = true; document.body.classList.remove('win-open');
   water.tint(null); document.title = 'ZUUM by DigitalDon';
   if (location.pathname !== '/') history.pushState({}, '', '/');
 }
