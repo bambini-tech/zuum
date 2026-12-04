@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fieldFromPools, logosFromMulti, tokenSummary, candles, tradeOf, mergeTrades, topLists, walletSummary, QUOTES } from '../server/parse.mjs';
+
+const MINT = 'MoSS1111111111111111111111111111111111111aa';
+const POOL = 'PooL1111111111111111111111111111111111111aa';
+const W1 = 'WaLLet111111111111111111111111111111111111a';
+const SOL = 'So11111111111111111111111111111111111111112';
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+
+const pools = {
+  data: [
+    { id: 'solana_' + POOL, attributes: { name: 'MOSS / SOL', address: POOL, base_token_price_usd: '0.41', reserve_in_usd: '230873.31', market_cap_usd: '1200000', pool_created_at: '2026-11-03T20:41:29Z',
+      price_change_percentage: { h1: '-1.6', h24: '-11.71' }, transactions: { h24: { buys: 4263, sells: 4019, buyers: 1503, sellers: 1789 } }, volume_usd: { h24: '425664.22' } },
+      relationships: { base_token: { data: { id: 'solana_' + MINT } }, dex: { data: { id: 'pumpswap' } } } },
+    { id: 'solana_x', attributes: { name: 'SOL / USDC', address: POOL }, relationships: { base_token: { data: { id: 'solana_' + SOL } } } },
+    { id: 'solana_dup', attributes: { name: 'MOSS / USDC', address: POOL }, relationships: { base_token: { data: { id: 'solana_' + MINT } } } },
+  ],
+  included: [{ id: 'solana_' + MINT, attributes: { address: MINT, name: 'Moss', symbol: 'MOSS' } }],
+};
+
+test('field: one item per base token, quote tokens skipped, numbers parsed', () => {
+  const f = fieldFromPools(pools);
+  assert.equal(f.length, 1);
+  assert.equal(f[0].mint, MINT);
+  assert.equal(f[0].symbol, 'MOSS');
+  assert.equal(f[0].ch24, -11.71);
+  assert.equal(f[0].buyers, 1503);
+  assert.equal(f[0].liq, 230873.31);
+  assert.equal(f[0].dex, 'pumpswap');
+  assert.ok(QUOTES.has(SOL));
+});
+
+test('logos: only https image urls are kept', () => {
+  const m = logosFromMulti({ data: [{ attributes: { address: MINT, image_url: 'https://coin-images.coingecko.com/x.png' } }, { attributes: { address: W1, image_url: 'javascript:alert(1)' } }] });
+  assert.equal(m.get(MINT), 'https://coin-images.coingecko.com/x.png');
+  assert.equal(m.has(W1), false);
+});
+
+test('token: safety facts read as given, missing ones stay null', () => {
+  const s = tokenSummary(
+    { data: { attributes: { address: MINT, symbol: 'MOSS', name: 'Moss', price_usd: '0.41', total_reserve_in_usd: '1000' } }, included: [{ type: 'pool', attributes: { address: POOL, price_change_percentage: { h24: '5' } } }] },
+    { data: { attributes: { gt_score: 74.2, mint_authority: 'no', freeze_authority: 'yes', holders: { distribution_percentage: { top_10: '63.9' } } } } },
+  );
+  assert.equal(s.ch24, 5);
+  assert.equal(s.pool, POOL);
+  assert.equal(s.safety.freezeAuthority, 'yes');
+  assert.equal(s.safety.top10, 63.9);
+  assert.equal(s.safety.honeypot, null);
+  assert.equal(tokenSummary({ data: { attributes: { address: MINT } } }, null).safety.gtScore, null);
+});
+
+test('candles: milliseconds, oldest first, broken rows dropped', () => {
+  const c = candles({ data: { attributes: { ohlcv_list: [[200, '1', '2', '0.5', '1.5', '10'], [100, 1, 1, 1, 1, 1], [300, null, 1, 1, 1, 1]] } } });
+  assert.deepEqual(c.map(x => x[0]), [100000, 200000]);
+  assert.equal(c[1][4], 1.5);
+});
+
+test('trades: a buy is the token coming out, a sell the token going in', () => {
+  const row = (from, to, kind) => ({ id: 'a', attributes: { block_timestamp: '2026-12-04T10:00:00Z', volume_in_usd: '120.5', from_token_address: from, to_token_address: to, kind, tx_from_address: W1, price_to_in_usd: '0.4', price_from_in_usd: '0.39', tx_hash: 'h' } });
+  assert.equal(tradeOf(row(SOL, MINT, 'sell'), MINT).buy, true);
+  assert.equal(tradeOf(row(MINT, USDC, 'buy'), MINT).buy, false);
+  assert.equal(tradeOf(row(SOL, MINT), MINT).price, 0.4);
+  assert.equal(tradeOf({ attributes: { block_timestamp: 'x', volume_in_usd: '1', tx_from_address: W1 } }, MINT), null);
+  assert.equal(tradeOf({ attributes: { block_timestamp: '2026-12-04T10:00:00Z', volume_in_usd: '1', tx_from_address: 'not-a-wallet' } }, MINT), null);
+});
+
+test('merge: no duplicates, newest first', () => {
+  const m = mergeTrades([{ id: 'a', t: 1 }, { id: 'b', t: 3 }], [{ id: 'a', t: 1 }, { id: 'c', t: 2 }]);
+  assert.deepEqual(m.map(x => x.id), ['b', 'c', 'a']);
+});
+
+test('top lists: addresses only, invalid ones dropped', () => {
+  const t = topLists({ data: { attributes: { traders: [{ address: W1, realized_pnl_usd: '4268490.5' }, { address: 'bad' }] } } }, { data: { attributes: { holders: [{ address: W1, percentage: '16.9', label: 'Raydium' }] } } });
+  assert.equal(t.traders.length, 1);
+  assert.equal(t.traders[0].realized, 4268490.5);
+  assert.equal(t.holders[0].label, 'Raydium');
+});
+
+test('wallet: holdings by value, PnL per token, swaps read from the quote side', () => {
+  const w = walletSummary(W1,
+    { data: { attributes: { total_value_usd: '1500', balances: [
+      { network: 'solana', address: MINT, symbol: 'MOSS', name: 'Moss', value_usd: '500', price_usd: '0.4', h24_price_change_percentage: '2' },
+      { network: 'solana', address: SOL, symbol: 'SOL', name: 'Solana', value_usd: '1000', price_usd: '140' },
+      { network: 'solana', address: W1, symbol: 'FAKE', name: 'Look-alike', value_usd: null } ] } } },
+    { data: { attributes: { total_realized_pnl_usd: '120', total_unrealized_pnl_usd: '-30', total_tokens: 3, token_stats: [
+      { address: MINT, symbol: 'MOSS', realized_pnl_usd: '50', unrealized_pnl_usd: '-30', total_sell_usd: '200' },
+      { address: SOL, realized_pnl_usd: '-10', total_sell_usd: '100' } ] } } },
+    { data: [{ attributes: { block_timestamp: '2026-12-04T09:00:00Z', from_token_address: SOL, to_token_address: MINT, volume_in_usd: '75' } }] });
+  assert.equal(w.holdings[0].symbol, 'SOL');
+  assert.equal(w.holdings[2].value, null);
+  assert.equal(w.holdings.find(h => h.mint === MINT).unrealized, -30);
+  assert.equal(w.winShare, 50);
+  assert.equal(w.swaps[0].buy, true);
+  assert.equal(w.swaps[0].symbol, 'MOSS');
+  assert.equal(walletSummary(W1, null, null, null).holdings.length, 0);
+});
