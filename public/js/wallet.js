@@ -17,7 +17,9 @@ export function renderWallet(host, w, opt) {
   if (opt.label) tags.push([opt.label, true]);
   const holds = (w.holdings || []).filter(h => h.value > 0.5);
   const firstSeen = w.firstSeenDays != null ? `${w.firstSeenDays} d` : w.swaps?.length ? ago(w.swaps[w.swaps.length - 1].t).replace(' ago', '') : '–';
-  host.innerHTML = `<div class="ws__h"><span class="addr" title="${esc(w.address)}">${esc(short(w.address))}</span>`
+  const named = () => { const n = opt.nick?.(); return `<span class="addr${n ? ' addr--nk' : ''}" title="${esc(w.address)}">${esc(n || short(w.address))}</span>${n ? `<span class="ws__a mono">${esc(short(w.address))}</span>` : ''}`; };
+  host.innerHTML = `<div class="ws__h"><span class="ws__name">${named()}</span><button class="chip chip--ic ws__nk" data-w="nick" aria-label="Nickname this wallet" title="Nickname"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8M3 10.2 10.9 2.3a1 1 0 0 1 1.4 0l1.4 1.4a1 1 0 0 1 0 1.4L5.8 13 2.5 13.5 3 10.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>`
+    + `<button class="chip" data-w="follow" aria-pressed="${!!opt.followed?.()}">${opt.followed?.() ? '★ Following' : '☆ Follow'}</button>`
     + `<button class="chip" data-w="copy">Copy address</button><a class="chip" href="https://solscan.io/account/${encodeURIComponent(w.address)}" target="_blank" rel="noopener noreferrer">Solscan ↗</a>`
     + `<div class="tags">${tags.map(([t, k]) => `<span class="tag${k ? ' tag--k' : ''}">${esc(t)}</span>`).join('') || '<span class="tag">Wallet</span>'}</div></div>`
     + `<div class="kpis"><div><b>${usd(w.value)}</b><i>Holdings on Solana</i></div><div><b>${signedUsd(w.unrealized)}</b><i>Open PnL</i></div><div><b>${signedUsd(w.realized)}</b><i>Closed PnL</i></div>`
@@ -27,10 +29,13 @@ export function renderWallet(host, w, opt) {
     + `<div><h3>Latest swaps</h3>${w.swaps?.length ? w.swaps.slice(0, 12).map(s => `<div class="srow"><span class="mute">${esc(ago(s.t))}</span><span class="side-b ${s.buy ? 'up' : 'dn'}">${s.buy ? '▲ buy' : '▼ sell'}</span><b class="srow__t">${logoHTML(s, 'xs')}${esc(s.symbol || short(s.mint))}</b><span class="mono">${usd(s.usd)}</span></div>`).join('') : '<p class="empty">No swaps in CoinGecko\'s recent wallet trades.</p>'}</div>`
     + `<p class="note">Holdings, PnL and swaps from CoinGecko's wallet data on Solana. Tags and the profit share are ZUUM's own reading. Click a holding to open its chart.</p></div></div>`;
   host.scrollTop = 0;
+  opt.bind?.(() => { const el = host.querySelector('.ws__name'); if (el) el.innerHTML = named(); });
 
   host.onclick = e => {
     const b = e.target.closest('[data-w],[data-mint]'); if (!b) return;
-    if (b.dataset.w === 'copy') navigator.clipboard?.writeText(w.address).then(() => toast('Address copied.'), () => toast(w.address));
+    if (b.dataset.w === 'nick') opt.onNick?.();
+    else if (b.dataset.w === 'follow' && opt.onFollow) { const on = opt.onFollow(); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '★ Following' : '☆ Follow'; }
+    else if (b.dataset.w === 'copy') navigator.clipboard?.writeText(w.address).then(() => toast('Address copied.'), () => toast(w.address));
     else if (b.dataset.mint) opt.onToken(b.dataset.mint);
   };
 
