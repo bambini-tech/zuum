@@ -27,3 +27,6 @@ data/
 *.log
 .vscode/
 .idea/
+
+# screenshots from local checks, never in the repo root
+/*.png

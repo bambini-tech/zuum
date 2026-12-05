@@ -55,6 +55,8 @@ let toastT = 0;
 export function toast(msg) {
   const el = $('#toast');
   el.textContent = msg; el.hidden = false;
+  // over the candle view, it sits above the subtitle rather than on it
+  el.classList.toggle('toast--hi', !!document.querySelector('#cview:not([hidden])'));
   clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3600);
 }
 
