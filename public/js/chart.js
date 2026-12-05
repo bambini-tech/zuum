@@ -87,8 +87,10 @@ export function makeChart(cv, opt) {
 
   const idxAt = e => {
     const b = cv.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
-    for (const q of S.boxes) if (mx >= q[1] && mx <= q[3] && my >= q[2] && my <= q[4]) return q[0];
-    return null;
+    // touch areas overlap where candles stand close: the nearest centre wins
+    let best = null, bd = Infinity;
+    for (const q of S.boxes) if (mx >= q[1] && mx <= q[3] && my >= q[2] && my <= q[4]) { const d = Math.abs(mx - (q[1] + q[3]) / 2); if (d < bd) { bd = d; best = q[0]; } }
+    return best;
   };
 
   function zoom(dY, fx) {
