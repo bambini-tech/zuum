@@ -76,6 +76,9 @@ test('top lists: addresses only, invalid ones dropped', () => {
   assert.equal(t.traders.length, 1);
   assert.equal(t.traders[0].realized, 4268490.5);
   assert.equal(t.holders[0].label, 'Raydium');
+  const n = topLists({ data: { attributes: { traders: [{ address: W1, label: 'Jupiter <b>' }] } } }, { data: { attributes: { holders: [{ address: W1, label: 'Wallet 1' }] } } });
+  assert.equal(n.traders[0].label, 'Jupiter b');
+  assert.equal(n.holders[0].label, null);
 });
 
 test('wallet: holdings by value, PnL per token, swaps read from the quote side', () => {

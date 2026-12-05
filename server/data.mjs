@@ -169,7 +169,7 @@ export function makeLive({ get, cache, config, recorder }) {
     async top(mint) {
       return cached('top:' + mint, 15 * MIN, async () => {
         const [tr, ho] = await Promise.allSettled([
-          get(`/onchain/networks/solana/tokens/${mint}/top_traders`, { traders: 20, sort: 'realized_pnl_usd_desc' }),
+          get(`/onchain/networks/solana/tokens/${mint}/top_traders`, { traders: 20, sort: 'realized_pnl_usd_desc', include_address_label: true }),
           get(`/onchain/networks/solana/tokens/${mint}/top_holders`, { holders: 20 }),
         ]);
         return topLists(tr.status === 'fulfilled' ? tr.value : null, ho.status === 'fulfilled' ? ho.value : null);

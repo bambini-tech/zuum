@@ -134,7 +134,7 @@ export function makeCinema(host, opt) {
     h += `<div class="cv__hud"><p class="cv__when"><b>${esc(opt.sym())}</b> · ${esc(opt.tf().toUpperCase())} candle · ${esc(when(res))} · <span class="${res.up ? 'up' : 'dn'}">${pct(res.ch * 100)}</span> · ${res.n} trade${res.n === 1 ? '' : 's'}</p>`
       + `<p class="cv__sub">${esc(res.loading ? 'Reading every trade in this candle from CoinGecko…' : finding(res))}</p>`
       + (tot ? `<div class="cv__bar"><span class="up">${usd(res.bv)} · ${res.buys.length} bought</span><div class="pbar"><i class="b"></i><i class="s"></i></div><span class="dn">${res.sells.length} sold · ${usd(res.sv)}</span></div>` : '')
-      + `<p class="cv__own">Trades from CoinGecko. The finding and the labels are ZUUM's own reading.</p></div>`;
+      + `<p class="cv__own">Trades and address names from CoinGecko. The finding and the other labels are ZUUM's own reading.</p></div>`;
     if (v.sel) h += popHTML(v.sel);
     ov.innerHTML = h;
     const bar = ov.querySelector('.pbar .b'); if (bar) bar.style.width = (res.bv / (tot || 1)) * 100 + '%';

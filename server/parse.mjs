@@ -141,14 +141,21 @@ export function mergeTrades(...lists) {
   return [...m.values()].sort((a, b) => b.t - a.t);
 }
 
-/** Top traders and holders: only addresses and a number each, for labels. */
+/* CoinGecko's name for an address (an exchange, a pool, a known trader), as
+   plain text; its placeholder names ("Wallet 1") say nothing and are dropped */
+const nameOf = v => {
+  const t = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40) : '';
+  return t && !/^wallet \d+$/i.test(t) ? t : null;
+};
+
+/** Top traders and holders: addresses, a number each and CoinGecko's address labels. */
 export function topLists(tradersJson, holdersJson) {
   const traders = arr(tradersJson?.data?.attributes?.traders)
     .filter(x => B58.test(x?.address || ''))
-    .map(x => ({ a: x.address, realized: num(x.realized_pnl_usd) }));
+    .map(x => ({ a: x.address, realized: num(x.realized_pnl_usd), label: nameOf(x.label || x.name) }));
   const holders = arr(holdersJson?.data?.attributes?.holders)
     .filter(x => B58.test(x?.address || ''))
-    .map(x => ({ a: x.address, pct: num(x.percentage), label: x.label ? String(x.label).slice(0, 40) : null }));
+    .map(x => ({ a: x.address, pct: num(x.percentage), label: nameOf(x.label) }));
   return { traders, holders };
 }
 

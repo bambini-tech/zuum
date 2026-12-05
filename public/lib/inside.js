@@ -48,6 +48,9 @@ export function labelsFor(block, res, top = {}) {
   const tr = (top.traders || []).findIndex(x => x.a === block.a);
   const ho = (top.holders || []).find(x => x.a === block.a);
   const total = res.bv + res.sv;
+  // CoinGecko's own name for the address comes first: an exchange, a pool, a known trader
+  const name = (tr >= 0 && top.traders[tr].label) || ho?.label;
+  if (name) out.push({ k: 'name', t: name, key: true });
   if (block.usd >= 5000 && block.usd >= total * 0.15) out.push({ k: 'whale', t: 'Whale', key: true });
   if (tr >= 0) out.push({ k: 'trader', t: `Top trader #${tr + 1}`, key: true });
   if (ho) out.push({ k: 'holder', t: ho.pct != null ? `Holds ${ho.pct.toFixed(ho.pct < 1 ? 2 : 1)}%` : 'Top holder', key: false });

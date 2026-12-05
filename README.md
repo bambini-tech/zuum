@@ -22,18 +22,22 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
 1. **Discover.** The home field shows Solana tokens from CoinGecko's Trending,
    New, Long tail (pools that pass `good_gt_score`) and Gainers lists. A
    bubble's size is its liquidity. Its ring shows the last 24 hours of traders:
-   mint for buyers, coral for sellers. Search by name, symbol or mint, or paste
-   a wallet address.
-2. **Check the token.** Its card shows the price, a 48-hour line, liquidity,
-   volume, GT score, the share held by the top 10 holders, and whether the
+   mint for buyers, coral for sellers. Hover a bubble for the chart in
+   miniature: the same candles, in the same timeframe, that Scan opens with.
+   Scroll or pinch to zoom into the field, drag to move around it. Search by
+   name, symbol or mint, or paste a wallet address.
+2. **Check the token.** Its card shows the price, the chart in miniature,
+   market cap, liquidity, volume, age, holders, GT score, the share held by the top 10 holders, and whether the
    mint and freeze authorities are still active.
 3. **Scan.** The chart opens in a glass window. It works like any chart:
-   scroll to zoom, drag to pan, pinch on a phone, 1H / 4H / 1D.
+   scroll to zoom, drag to pan, pinch on a phone, 1M / 5M / 15M / 1H / 4H /
+   1D. The window takes on the token's colours, read from its logo.
 4. **Anchor a candle and scroll in.** A click picks one candle, its body and
    wicks only. Scrolling in then closes in on that candle, and past the last
    step it opens. In a hurry: double-click a candle, press Enter, tap **Open
    candle**, or **Busiest candle** to go straight to the candle with the most
-   traded volume ZUUM can show.
+   volume on the chart. Any candle opens, however old: ZUUM reads every
+   trade inside it from CoinGecko when you anchor it.
 5. **Look inside.** The candle stands in glass, full screen. Every wallet that
    traded it is a plate (or a column): buys and sells split, sized by USD.
    - The subtitle gives the finding.
@@ -41,14 +45,16 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    - The two candles on each side stand at their real price level. ‹ › or the
      arrow keys step through them without zooming out.
 6. **Meet the wallet.** Its card shows:
+   - CoinGecko's name for the address, when it has one (an exchange, a pool,
+     a known trader);
    - ZUUM's labels: whale, top trader #n, holder %, busy, both sides;
    - what it did in this candle and its share of that side;
    - its realised PnL in the token, when CoinGecko lists it as a top trader;
    - how many candles it traded.
 
    **Follow** puts a ring on every candle that wallet traded.
-7. **Scan the wallet.** Holdings are stacked as plates, tinted by profit or
-   loss, next to open and closed PnL, the share of closed tokens in profit,
+7. **Scan the wallet.** Holdings are stacked as plates with their logos,
+   tinted by profit or loss, next to open and closed PnL, the share of closed tokens in profit,
    tokens traded, and the latest swaps. Click a holding to open its chart.
 8. **Share a candle.** Every opened candle has its own link, which opens
    straight into that candle. **Share** makes a picture of it for a post: the
@@ -79,25 +85,26 @@ spends from a daily credit budget.
 | `/onchain/networks/solana/trending_pools`, `/new_pools` | The Trending and New lists and the field's bubbles, including the 24 h buyers and sellers behind each ring |
 | `/onchain/pools/megafilter` (`networks=solana`, `checks=good_gt_score`, liquidity, volume, age and activity floors) | The Long tail list. Gainers ranks the Trending and Long tail tokens by 24 h change. |
 | `/onchain/search/pools` | Search by name or symbol |
-| `/onchain/networks/solana/tokens/multi/{mints}` | Logos for a whole list in one call. A logo's colour also tints the water behind its chart. |
+| `/onchain/networks/solana/tokens/multi/{mints}` | Logos for a whole list in one call: the field, search, and a scanned wallet's holdings and swaps. A logo's two main colours tint the water and the window behind its chart. |
 | `/onchain/networks/solana/tokens/{mint}` (`include=top_pools`) | The token card and the window's header: price, 24 h change, liquidity, volume, market cap |
 | `/onchain/networks/solana/tokens/{mint}/info` | Safety facts: GT score, mint and freeze authority, top-10 holder share |
-| `/onchain/networks/solana/tokens/{mint}/ohlcv/{hour,day}` | The candles: 1H, 4H (hour × 4) and 1D, 200 each |
-| `/onchain/networks/solana/tokens/{mint}/trades` | **What's inside a candle.** Each trade carries its wallet, side, USD size and time. ZUUM reads it twice: the newest trades, and every trade over $500 (`trade_volume_in_usd_greater_than`), so the big wallets of the whole day are in even when the newest 300 trades cover only a few hours. |
+| `/onchain/networks/solana/tokens/{mint}/ohlcv/{minute,hour,day}` | The candles: 1M, 5M, 15M (minute × 1, 5, 15), 1H, 4H and 1D, 200 each; also the hover card's and token card's chart in miniature |
+| `/onchain/networks/solana/tokens/{mint}/trades/range` (`from`, `to`, `cursor`, `per_page=300`) | **Everything inside one candle.** When a candle is anchored, ZUUM reads every trade between its open and its close, page after page with CoinGecko's cursor. A candle busier than that keeps its newest pages plus every trade over $500 (`trade_volume_in_usd_greater_than`). Closed candles never change, so a read is kept for six hours. |
+| `/onchain/networks/solana/pools/{pool}/trades/range` | Fallback for the above, on the token's top pool |
+| `/onchain/networks/solana/tokens/{mint}/trades` | The token's newest trades, and every trade over $500, read with the chart: the dots under the chart's candles, Follow, and the busiest candle |
 | `/onchain/networks/solana/pools/{pool}/trades` | Fallback for the above, on the token's top pool |
-| `/onchain/networks/solana/tokens/{mint}/top_traders` | The "Top trader #n" label, and a wallet's realised PnL in the token |
+| `/onchain/networks/solana/tokens/{mint}/top_traders` (`include_address_label`) | The "Top trader #n" label, CoinGecko's name for the address, and a wallet's realised PnL in the token |
 | `/onchain/networks/solana/tokens/{mint}/top_holders` | The "Holds n%" label |
 | `/onchain/wallets/{wallet}/balances?networks=solana` | The wallet scan's holdings, already priced |
 | `/onchain/wallets/{wallet}/pnl?networks=solana` | Open and closed PnL, per token and in total |
 | `/onchain/networks/solana/wallets/{wallet}/trades` | The wallet's latest swaps |
 | `/key` | The server's own credit check (`npm run probe`) |
 
-**Coverage.** CoinGecko keeps 24 hours of trades, so ZUUM opens candles inside
-that window, which the chart marks "Wallets inside". The ring in every candle
-shows how much of its CoinGecko volume the drawn trades account for, and
-whether every trade is held or only the newest plus the big ones. To keep
-candles complete past 24 hours, the server can record trades for chosen tokens
-from the day they are added (`RECORD_TOKENS`).
+**Coverage.** Any candle on the chart opens: its trades are read for its own
+time range. The ring in every candle shows how much of its CoinGecko volume
+the drawn trades account for, and whether every trade is held or, for a
+candle busier than `CANDLE_PAGES` × 300 trades, the newest plus every big one.
+The server can also record trades for chosen tokens (`RECORD_TOKENS`).
 
 **ZUUM's own reading.** The finding sentence, the labels (whale, busy, both
 sides, top trader, holder) and the profit share are ZUUM's computations on
@@ -149,7 +156,8 @@ never printed).
 | `DATA_DIR` | Where recorded trades are kept (a volume in production) |
 | `RECORD_TOKENS`, `RECORD_INTERVAL_S` | Mints whose trades are recorded, and how often |
 | `DAILY_CREDIT_CAP`, `RATE_PER_MINUTE`, `WALLET_PER_MINUTE` | Spending guards: credits a day, requests per visitor a minute |
-| `BIG_TRADE_USD` | Size floor of the second trades read |
+| `BIG_TRADE_USD` | Size floor of the big-trades read |
+| `CANDLE_PAGES`, `CANDLE_PER_MINUTE` | Pages of 300 trades read for one candle (default 4), and candles opened per visitor a minute |
 | `TRUST_PROXY` | Behind a proxy (Railway): read the visitor's IP from it |
 
 For development:
