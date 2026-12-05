@@ -185,7 +185,15 @@ export function makeLive({ get, cache, config, recorder }) {
         ]);
         if ([bal, pnl, trd].every(r => r.status !== 'fulfilled')) throw bal.reason;
         const v = r => (r.status === 'fulfilled' ? r.value : null);
-        return walletSummary(addr, v(bal), v(pnl), v(trd));
+        const w = walletSummary(addr, v(bal), v(pnl), v(trd));
+        // logos for what it holds and swapped: one tokens/multi read, kept a day
+        const mints = [...new Set([...w.holdings.slice(0, 20), ...w.swaps].map(x => x.mint).filter(m => m && B58.test(m)))].slice(0, 30);
+        const l = mints.length ? await logos(mints) : new Map();
+        return {
+          ...w,
+          holdings: w.holdings.map(h => ({ ...h, logo: l.get(h.mint) || null })),
+          swaps: w.swaps.map(x => ({ ...x, logo: l.get(x.mint) || null })),
+        };
       });
     },
   };

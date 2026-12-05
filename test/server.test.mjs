@@ -133,3 +133,20 @@ test('live mode: a candle is read page after page with the cursor, then the big 
   assert.ok(allowed(`/onchain/networks/solana/pools/${mint}/trades/range`));
   assert.ok(!allowed(`/onchain/networks/solana/tokens/${mint}/trades/range/x`));
 });
+
+test('live mode: a wallet scan carries its holdings\x27 logos, from one tokens/multi read', async () => {
+  const W = 'WaLLet111111111111111111111111111111111111a', M = demoTokens[0], seen = [];
+  const fake = async url => {
+    const u = new URL(String(url)); seen.push(u.pathname);
+    let body = { data: [] };
+    if (u.pathname.endsWith('/balances')) body = { data: { attributes: { total_value_usd: '10', balances: [{ network: 'solana', address: M, symbol: 'MOSS', name: 'Moss', value_usd: '10', price_usd: '1' }] } } };
+    if (u.pathname.includes('/tokens/multi/')) body = { data: [{ attributes: { address: M, image_url: 'https://coin-images.coingecko.com/m.png' } }] };
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const live = createApp({ PORT: '0', COINGECKO_API_KEY: KEY, DATA_DIR: './data-test' }, { log: () => {}, fetchImpl: fake });
+  await new Promise(r => live.server.listen(0, r));
+  const w = await (await fetch(`http://127.0.0.1:${live.server.address().port}/api/wallet/${W}`)).json();
+  live.server.close();
+  assert.equal(w.holdings[0].logo, 'https://coin-images.coingecko.com/m.png');
+  assert.equal(seen.filter(p => p.includes('/tokens/multi/')).length, 1);
+});
