@@ -56,6 +56,8 @@ export function makeChart(cv, opt) {
       g.strokeStyle = col; g.lineWidth = Math.max(1, Math.min(3, bw * 0.06)); g.beginPath(); g.moveTo(X, y(d[2])); g.lineTo(X, y(d[3])); g.stroke();
       g.fillStyle = col; g.beginPath(); g.roundRect(X - bw / 2, top, bw, bh, Math.min(6, bw * 0.14, bh / 2)); g.fill();
       g.globalAlpha = 0.22; g.beginPath(); g.roundRect(X - bw / 2, PT + ph - (d[5] / mv) * vh, bw, (d[5] / mv) * vh, Math.min(3, bw * 0.1)); g.fill(); g.globalAlpha = 1;
+      // a candle with wallets inside: a small mark under it
+      if (opt.trades(i) > 0 && bw >= 3) { g.fillStyle = 'rgba(10,10,10,.5)'; g.beginPath(); g.arc(X, PT + ph + 6, Math.min(2.2, bw * 0.18), 0, 6.283); g.fill(); }
       if (S.follow.has(i)) { g.strokeStyle = INK; g.lineWidth = 2; g.fillStyle = '#fff'; g.beginPath(); g.arc(X, y(d[2]) - 12, 4.5, 0, 6.283); g.fill(); g.stroke(); g.lineWidth = 1; }
       S.boxes.push([i, X - bw / 2 - 6, y(d[2]) - 6, X + bw / 2 + 6, Math.max(y(d[3]) + 6, y(d[2]) + 18)]);
       if (i === S.anchor) S.rect = [X - bw / 2, top, bw, bh];
@@ -104,7 +106,7 @@ export function makeChart(cv, opt) {
   function zoom(dY, fx) {
     const n = S.c.length, pw = S.W - PR, start = S.end - S.cnt;
     if (dY < 0 && S.anchor != null && S.cnt <= OPEN_AT) {
-      if (!opt.openable(S.anchor)) { opt.notOpenable(); return; }
+      if (!opt.openable(S.anchor)) { opt.notOpenable(S.anchor); return; }
       S.acc += -dY;
       if (S.acc > OPEN_PUSH) { S.acc = 0; opt.onOpen(S.anchor, S.rect); return; }
       draw(); return;
@@ -154,7 +156,7 @@ export function makeChart(cv, opt) {
   cv.addEventListener('dblclick', e => {
     const i = idxAt(e); if (i == null) return;
     S.anchor = i; S.acc = 0; opt.onAnchor(i); draw();
-    if (!opt.openable(i)) { opt.notOpenable(); return; }
+    if (!opt.openable(i)) { opt.notOpenable(S.anchor); return; }
     opt.onOpen(i, S.rect);
   });
   cv.addEventListener('pointercancel', e => { S.pts.delete(e.pointerId); S.pinch = null; S.drag = null; });
@@ -179,7 +181,7 @@ export function makeChart(cv, opt) {
     /* open the anchored candle without scrolling in */
     open() {
       if (S.anchor == null) return false;
-      if (!opt.openable(S.anchor)) { opt.notOpenable(); return false; }
+      if (!opt.openable(S.anchor)) { opt.notOpenable(S.anchor); return false; }
       draw(); opt.onOpen(S.anchor, S.rect); return true;
     },
     get anchor() { return S.anchor; },

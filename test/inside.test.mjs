@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inside, finding, group, coverageOf, labelsFor, candlesOf, pressure, short, usd } from '../public/lib/inside.js';
+import { inside, finding, group, coverageOf, labelsFor, candlesOf, pressure, short, usd, candleAt, perCandle } from '../public/lib/inside.js';
 
 const H = 3_600_000, T0 = 1_700_000_000_000;
 const tr = (k, wallet, buy, amount, dt = k * 1000) => ({ id: 'x' + k, t: T0 + dt, buy, usd: amount, price: 1, wallet, tx: 'tx' + k });
@@ -75,4 +75,16 @@ test('pressure, short, usd', () => {
   assert.equal(usd(2.5e6), '$2.50M');
   assert.equal(usd(-50), '-$50');
   assert.equal(usd(null), '–');
+});
+
+test('candleAt and perCandle: by time, across gaps CoinGecko leaves out', () => {
+  // three candles, the hour between the 2nd and 3rd missing (no trades then)
+  const candles = [[T0, 1, 1, 1, 1, 1], [T0 + H, 1, 1, 1, 1, 1], [T0 + 3 * H, 1, 1, 1, 1, 1]];
+  const trades = [tr(1, 'A', true, 10, 5), tr(2, 'B', true, 20, 3 * H + 9), tr(3, 'C', false, 5, 2 * H + 1), tr(4, 'D', true, 1, 3 * H + 10)];
+  assert.equal(candleAt(candles, H, T0 + 3 * H + 9), 2);
+  assert.equal(candleAt(candles, H, T0 + 2 * H + 1), -1);
+  assert.equal(candleAt(candles, H, T0 - 1), -1);
+  const { counts, vols } = perCandle(candles, H, trades);
+  assert.deepEqual(counts, [1, 0, 2]);
+  assert.deepEqual(vols, [10, 0, 21]);
 });

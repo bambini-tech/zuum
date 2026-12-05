@@ -10,7 +10,7 @@ import { makeChart } from './chart.js';
 import { makeCinema } from './cinema.js';
 import { renderWallet } from './wallet.js';
 import { shareCard } from './share.js';
-import { inside, candlesOf } from '../lib/inside.js';
+import { inside, candlesOf, perCandle } from '../lib/inside.js';
 import { candlePath, wantedCandle } from '../lib/link.js';
 
 const TF = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
@@ -172,7 +172,9 @@ const acts = $('#cacts'), win = $('#win'), chartEl = $('#chart'), cview = $('#cv
 const chart = makeChart($('#ccv'), {
   openable: i => (A.counts[i] || 0) > 0,
   trades: i => A.counts[i] || 0,
-  notOpenable: () => toast('No wallets this far back: CoinGecko keeps the last 24 hours of trades.'),
+  notOpenable: i => toast(A.candles[i] && A.from != null && A.candles[i][0] + TF[A.tf] > A.from
+    ? 'No trades held for this candle: CoinGecko returns the newest trades, and none of them landed here. Dotted candles open.'
+    : 'No wallets this far back: CoinGecko keeps the last 24 hours of trades. Dotted candles open.'),
   onAnchor: () => setHint(),
   onOpen: (i, rect) => openCandle(i, rect),
   hint: () => setHint(),
@@ -222,10 +224,9 @@ function followRings() {
 }
 function countTrades() {
   const tfm = TF[A.tf], tr = A.tr?.trades || [], c = A.candles;
-  A.counts = new Array(c.length).fill(0); A.vols = new Array(c.length).fill(0); A.memo.clear();
+  A.memo.clear();
+  ({ counts: A.counts, vols: A.vols } = perCandle(c, tfm, tr));
   if (!c.length || !tr.length) { A.from = null; return; }
-  const t0 = c[0][0];
-  for (const x of tr) { const i = Math.floor((x.t - t0) / tfm); if (i >= 0 && i < c.length && x.t >= c[i][0] && x.t < c[i][0] + tfm) { A.counts[i]++; A.vols[i] += x.usd || 0; } }
   A.from = Math.min(...tr.map(x => x.t));
 }
 

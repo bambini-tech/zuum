@@ -89,6 +89,22 @@ export function finding(res) {
   return s;
 }
 
+/* The candle a trade belongs to, or -1. CoinGecko leaves out intervals with
+   no trades, so candles are not evenly spaced: find it by time, never by
+   counting intervals from the first candle. */
+export function candleAt(candles, tfMs, t) {
+  let lo = 0, hi = candles.length - 1, at = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (candles[m][0] <= t) { at = m; lo = m + 1; } else hi = m - 1; }
+  return at >= 0 && t < candles[at][0] + tfMs ? at : -1;
+}
+
+/* Trades and USD per candle, by time. */
+export function perCandle(candles, tfMs, trades) {
+  const counts = new Array(candles.length).fill(0), vols = new Array(candles.length).fill(0);
+  for (const x of trades) { const i = candleAt(candles, tfMs, x.t); if (i >= 0) { counts[i]++; vols[i] += x.usd || 0; } }
+  return { counts, vols };
+}
+
 /* The candles a wallet traded in, for Follow. */
 export function candlesOf(wallet, candles, tfMs, trades) {
   const hit = new Set(trades.filter(x => x.wallet === wallet).map(x => x.t));
