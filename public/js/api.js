@@ -25,5 +25,6 @@ export const search = q => api('/api/search?q=' + encodeURIComponent(q), 60_000)
 export const token = m => api('/api/token/' + m, 120_000);
 export const ohlcv = (m, tf) => api(`/api/ohlcv/${m}?tf=${tf}`, 60_000);
 export const trades = m => api('/api/trades/' + m, 45_000);
+export const candle = (m, tf, t) => api(`/api/candle/${m}?tf=${tf}&t=${t}`, 300_000);
 export const top = m => api('/api/top/' + m, 600_000);
 export const wallet = a => api('/api/wallet/' + a, 240_000);

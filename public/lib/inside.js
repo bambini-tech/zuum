@@ -34,7 +34,7 @@ export function group(trades) {
 /* How far a candle's trades can be trusted to be all of them:
    'all'  every trade in the candle is held (the newest read or the recorder reaches back past it)
    'big'  the newest trades plus every trade over the size floor
-   'none' older than the trade window: nothing to show */
+   'none' nothing held for it (not read in full yet, or nothing on record) */
 export function coverageOf(t0, t1, meta = {}) {
   const { completeFrom, bigFrom, recordedFrom } = meta;
   if ((completeFrom != null && completeFrom <= t0) || (recordedFrom != null && recordedFrom <= t0)) return 'all';
@@ -73,7 +73,7 @@ export function inside(candle, tfMs, trades, meta = {}, top = {}) {
 
 /* The sentence a candle opens with. */
 export function finding(res) {
-  if (!res.n) return res.state === 'none' ? 'Older than the trade window: no wallets to show for this candle.' : 'No trades in this candle.';
+  if (!res.n) return res.state === 'none' ? 'CoinGecko has no trades on record for this candle.' : 'No trades in this candle.';
   const up = res.up, lead = up ? res.buys : res.sells, lv = up ? res.bv : res.sv, ov = up ? res.sv : res.bv;
   const verb = up ? 'bought' : 'sold', side = up ? 'buying' : 'selling';
   if (!lead.length) return `No ${up ? 'buys' : 'sells'} held for this candle: ${up ? 'sellers' : 'buyers'} did all ${usd(ov)} of it.`;
@@ -121,3 +121,21 @@ export const pressure = it => {
   const b = it.buyers || it.buys || 0, s = it.sellers || it.sells || 0;
   return b + s ? b / (b + s) : 0.5;
 };
+
+/* A candle read in full (/api/candle) on top of the token's newest trades:
+   its trades joined without duplicates, and the coverage it gives that one
+   candle. `deep` is { trades, complete, heldFrom, big, bigTradeUsd }. */
+export function withCandle(trades, meta = {}, deep = null) {
+  if (!deep) return { trades, meta };
+  const seen = new Set(deep.trades.map(x => x.id));
+  const min = (a, b) => (a == null ? b : b == null ? a : Math.min(a, b));
+  return {
+    trades: deep.trades.concat(trades.filter(x => !seen.has(x.id))),
+    meta: {
+      ...meta,
+      completeFrom: min(meta.completeFrom, deep.complete ? deep.t0 : deep.heldFrom),
+      bigFrom: deep.big ? min(meta.bigFrom, deep.t0) : meta.bigFrom,
+      bigTradeUsd: deep.bigTradeUsd || meta.bigTradeUsd,
+    },
+  };
+}

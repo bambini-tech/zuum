@@ -95,26 +95,40 @@ const candlesOf = (t, tf) => {
   const h = hourly(t); return tf === '1h' ? h.slice(-200) : tf === '4h' ? group(h, 4).slice(-200) : group(h, 24).slice(-200);
 };
 
-/* Trades for the last 25 hourly candles: direction leans with the candle, sizes by persona. */
+/* The trades of one candle: direction leans with the candle, sizes by persona,
+   their sum about the candle's volume. */
+function fill(t, [ts, o, hi, lo, c, v], span, seed) {
+  const pool = poolOf(t), tot = pool.reduce((a, w) => a + w.w, 0);
+  const r = rng(seed), ch = (c - o) / o, pb = Math.max(0.15, Math.min(0.85, 0.5 + Math.sign(ch) * Math.min(0.35, Math.abs(ch) * 18)));
+  const n = Math.min(1500, Math.round((14 + Math.floor(r() * 30)) * Math.max(1, span / HOUR))), rows = [];
+  for (let k = 0; k < n; k++) {
+    let x = r() * tot, w = pool[0];
+    for (const p of pool) { x -= p.w; if (x <= 0) { w = p; break; } }
+    const base = w.p === 'whale' ? 9 : w.p === 'bot' ? 0.25 : w.p === 'fresh' ? 0.7 : 1.4;
+    const tt = ts + Math.floor(((k + r()) / n) * span);
+    rows.push({ id: `demo_${t.symbol}_${tt}_${k}`, t: Math.min(tt, Date.now()), buy: r() < (w.p === 'whale' ? Math.min(0.92, pb + 0.15) : pb), usd: base * Math.exp(gauss(r) * 0.8), price: lo + (hi - lo) * r(), wallet: w.a, tx: addr(r).slice(0, 44) });
+  }
+  const sum = rows.reduce((a, x) => a + x.usd, 0) || 1, cov = 0.82 + r() * 0.18;
+  for (const x of rows) x.usd = Math.round((x.usd / sum) * v * cov * 100) / 100;
+  return rows;
+}
+/* Trades for the last 25 hourly candles: the "newest trades" read. */
 function tradesOf(t) {
-  const h = hourly(t), pool = poolOf(t), tot = pool.reduce((a, w) => a + w.w, 0);
-  return once(`t:${t.mint}:${h[h.length - 1][0]}`, () => {
-    const out = [];
-    for (const [ts, o, hi, lo, c, v] of h.slice(-25)) {
-      const r = rng(t.seed * 977 + ts / HOUR), ch = (c - o) / o, pb = Math.max(0.15, Math.min(0.85, 0.5 + Math.sign(ch) * Math.min(0.35, Math.abs(ch) * 18)));
-      const n = 14 + Math.floor(r() * 30), rows = [];
-      for (let k = 0; k < n; k++) {
-        let x = r() * tot, w = pool[0];
-        for (const p of pool) { x -= p.w; if (x <= 0) { w = p; break; } }
-        const base = w.p === 'whale' ? 9 : w.p === 'bot' ? 0.25 : w.p === 'fresh' ? 0.7 : 1.4;
-        const tt = ts + Math.floor(((k + r()) / n) * HOUR);
-        rows.push({ id: `demo_${t.symbol}_${tt}_${k}`, t: Math.min(tt, Date.now()), buy: r() < (w.p === 'whale' ? Math.min(0.92, pb + 0.15) : pb), usd: base * Math.exp(gauss(r) * 0.8), price: lo + (hi - lo) * r(), wallet: w.a, tx: addr(r).slice(0, 44) });
-      }
-      const sum = rows.reduce((a, x) => a + x.usd, 0) || 1, cov = 0.82 + r() * 0.18;
-      for (const x of rows) { x.usd = Math.round((x.usd / sum) * v * cov * 100) / 100; out.push(x); }
-    }
-    return out.filter(x => x.t <= Date.now()).sort((a, b) => b.t - a.t);
-  });
+  const h = hourly(t);
+  return once(`t:${t.mint}:${h[h.length - 1][0]}`, () => h.slice(-25).flatMap(k => fill(t, k, HOUR, t.seed * 977 + k[0] / HOUR))
+    .filter(x => x.t <= Date.now()).sort((a, b) => b.t - a.t));
+}
+/* One candle read in full, as the live range read: inside the newest-trades
+   window from those trades, older candles (4h, 1d and older hours) filled from
+   their own volume. */
+const TFMS = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': HOUR, '4h': 4 * HOUR, '1d': 24 * HOUR };
+function candleOf(t, tf, t0) {
+  const tfMs = TFMS[tf], t1 = t0 + tfMs, held = tradesOf(t), from = held.length ? held[held.length - 1].t : Date.now();
+  const mine = held.filter(x => x.t >= t0 && x.t < t1);
+  const k = candlesOf(t, tf).find(x => x[0] === t0);
+  if (t0 >= Math.floor(from / HOUR) * HOUR || !k) return mine;
+  const part = Math.min(t1, from) - t0, old = fill(t, [t0, k[1], k[2], k[3], k[4], k[5] * (part / tfMs)], part, hashOf(`${t.mint}:${tf}:${t0}`));
+  return old.filter(x => x.t < from).concat(mine).sort((a, b) => b.t - a.t);
 }
 
 function item(t) {
@@ -175,6 +189,10 @@ export const demo = {
   async trades(mint) {
     const tr = tradesOf(need(mint));
     return { trades: tr, completeFrom: tr.length ? tr[tr.length - 1].t : null, bigFrom: null, recordedFrom: null, bigTradeUsd: 500 };
+  },
+  async candle(mint, tf, t0) {
+    const trades = candleOf(need(mint), tf, t0);
+    return { tf, t0, trades, complete: true, heldFrom: t0, big: false, bigTradeUsd: 500, pages: Math.max(1, Math.ceil(trades.length / 300)) };
   },
   async top(mint) {
     const t = need(mint), sums = new Map();

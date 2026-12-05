@@ -9,7 +9,7 @@ const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)'
 const PR = 74, PB = 28, PT = 34, OPEN_AT = 3.05, OPEN_PUSH = 150;
 
 export function makeChart(cv, opt) {
-  const S = { c: [], tf: 3_600_000, tfKey: '1h', cnt: 60, end: 0, anchor: null, acc: 0, hover: null, drag: null, boxes: [], W: 0, H: 0, rect: null, follow: new Set(), from: null, pts: new Map(), pinch: null };
+  const S = { c: [], tf: 3_600_000, tfKey: '1h', cnt: 60, end: 0, anchor: null, acc: 0, hover: null, drag: null, boxes: [], W: 0, H: 0, rect: null, follow: new Set(), pts: new Map(), pinch: null };
 
   function draw() {
     const F = fit(cv); if (!F) return;
@@ -29,18 +29,6 @@ export function makeChart(cv, opt) {
       g.strokeStyle = 'rgba(10,10,10,.05)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy); g.lineTo(pw, yy); g.stroke();
       g.fillStyle = 'rgba(10,10,10,.42)'; g.fillText(price(p), pw + 10, yy);
     }
-    // the trade window: candles whose wallets ZUUM can open
-    if (S.from != null) {
-      const k0 = c.findIndex(d => d[0] + S.tf > S.from);
-      if (k0 >= 0) {
-        const xz = Math.max(0, x(k0) - cw / 2);
-        if (xz < pw) {
-          g.fillStyle = 'rgba(255,255,255,.34)'; g.fillRect(xz, PT - 26, pw - xz, ph + 26);
-          g.strokeStyle = 'rgba(10,10,10,.12)'; g.setLineDash([3, 4]); g.beginPath(); g.moveTo(Math.round(xz) + 0.5, PT - 26); g.lineTo(Math.round(xz) + 0.5, PT + ph); g.stroke(); g.setLineDash([]);
-          if (xz < pw - 110 && S.hover == null) { g.font = '500 8.5px ui-monospace,Menlo,monospace'; g.fillStyle = 'rgba(10,10,10,.45)'; g.textBaseline = 'middle'; g.fillText('WALLETS INSIDE →', xz + 8, PT - 14); }
-        }
-      }
-    }
     const halo = (i, strong) => {
       const d = c[i], X = x(i), p = Math.max(5, Math.min(10, bw * 0.25)), y0 = y(d[2]) - p, y1 = y(d[3]) + p;
       g.fillStyle = strong ? 'rgba(255,255,255,.82)' : 'rgba(255,255,255,.55)'; g.strokeStyle = strong ? 'rgba(10,10,10,.6)' : 'rgba(10,10,10,.16)'; g.lineWidth = strong ? 1.5 : 1;
@@ -56,7 +44,7 @@ export function makeChart(cv, opt) {
       g.strokeStyle = col; g.lineWidth = Math.max(1, Math.min(3, bw * 0.06)); g.beginPath(); g.moveTo(X, y(d[2])); g.lineTo(X, y(d[3])); g.stroke();
       g.fillStyle = col; g.beginPath(); g.roundRect(X - bw / 2, top, bw, bh, Math.min(6, bw * 0.14, bh / 2)); g.fill();
       g.globalAlpha = 0.22; g.beginPath(); g.roundRect(X - bw / 2, PT + ph - (d[5] / mv) * vh, bw, (d[5] / mv) * vh, Math.min(3, bw * 0.1)); g.fill(); g.globalAlpha = 1;
-      // a candle with wallets inside: a small mark under it
+      // a candle whose trades are already read: a small mark under it
       if (opt.trades(i) > 0 && bw >= 3) { g.fillStyle = 'rgba(10,10,10,.5)'; g.beginPath(); g.arc(X, PT + ph + 6, Math.min(2.2, bw * 0.18), 0, 6.283); g.fill(); }
       if (S.follow.has(i)) { g.strokeStyle = INK; g.lineWidth = 2; g.fillStyle = '#fff'; g.beginPath(); g.arc(X, y(d[2]) - 12, 4.5, 0, 6.283); g.fill(); g.stroke(); g.lineWidth = 1; }
       S.boxes.push([i, X - bw / 2 - 6, y(d[2]) - 6, X + bw / 2 + 6, Math.max(y(d[3]) + 6, y(d[2]) + 18)]);
@@ -77,7 +65,7 @@ export function makeChart(cv, opt) {
     // the anchor's label, and the hovered candle's numbers
     if (S.anchor != null && S.anchor >= i0 && S.anchor <= i1) {
       const d = c[S.anchor], xa = x(S.anchor), ok = opt.openable(S.anchor);
-      const txt = !ok ? 'ANCHORED · NO WALLETS THIS FAR BACK' : S.cnt <= OPEN_AT ? 'KEEP SCROLLING IN' : TOUCH ? 'ANCHORED · PINCH IN' : 'ANCHORED · SCROLL IN OR DOUBLE-CLICK';
+      const txt = !ok ? 'ANCHORED · NOTHING TRADED' : S.cnt <= OPEN_AT ? 'KEEP SCROLLING IN' : TOUCH ? 'ANCHORED · PINCH IN' : 'ANCHORED · SCROLL IN OR DOUBLE-CLICK';
       g.font = '500 11px ui-monospace,"SF Mono",Menlo,monospace';
       const w = g.measureText(txt).width + 18, right = xa + bw / 2 + 12;
       pill(g, right + w < pw ? right : Math.max(8, xa - bw / 2 - 12 - w), Math.max(PT + 14, y(d[2])), txt, null, true);
@@ -167,12 +155,11 @@ export function makeChart(cv, opt) {
     state: S,
     draw,
     zoom: dir => zoom(dir * 220, 0.85),
-    set(candles, tfMs, tfKey, from) {
-      S.c = candles; S.tf = tfMs; S.tfKey = tfKey; S.from = from; S.anchor = null; S.acc = 0; S.hover = null;
+    set(candles, tfMs, tfKey) {
+      S.c = candles; S.tf = tfMs; S.tfKey = tfKey; S.anchor = null; S.acc = 0; S.hover = null;
       S.cnt = Math.min(candles.length, innerWidth < 720 ? 36 : 72); S.end = candles.length + 1.5;
       draw();
     },
-    setFrom(from) { S.from = from; draw(); },
     setFollow(set) { S.follow = set || new Set(); draw(); },
     anchorAt(i) {
       // back from Cinema: close in around the candle that was open

@@ -33,7 +33,7 @@ test('coverageOf: all, big, none', () => {
 test('inside: a candle past the window says so', () => {
   const r = inside([T0, 1, 1, 1, 1, 10], H, [], { completeFrom: T0 + 5 * H });
   assert.equal(r.state, 'none');
-  assert.match(finding(r), /Older than the trade window/);
+  assert.match(finding(r), /no trades on record/);
 });
 
 test('finding: one wallet, a few wallets, a crowd, and the other side', () => {
@@ -87,4 +87,24 @@ test('candleAt and perCandle: by time, across gaps CoinGecko leaves out', () => 
   const { counts, vols } = perCandle(candles, H, trades);
   assert.deepEqual(counts, [1, 0, 2]);
   assert.deepEqual(vols, [10, 0, 21]);
+});
+
+test('a candle read in full: every trade, no duplicates, coverage "all"', async () => {
+  const { withCandle, inside } = await import('../public/lib/inside.js');
+  const H = 3_600_000, t0 = 10 * H, c = [t0, 1, 1.2, 0.9, 1.1, 300];
+  const W = 'WaLLet111111111111111111111111111111111111a';
+  const newest = [{ id: 'n1', t: 30 * H, buy: true, usd: 5, wallet: W }];
+  const deep = { t0, trades: [{ id: 'd1', t: t0 + 60_000, buy: true, usd: 200, wallet: W }, { id: 'd2', t: t0 + 120_000, buy: false, usd: 90, wallet: W }], complete: true, heldFrom: t0, big: false, bigTradeUsd: 500 };
+  const before = inside(c, H, newest, { completeFrom: 29 * H });
+  assert.equal(before.state, 'none');
+  const { trades, meta } = withCandle(newest, { completeFrom: 29 * H }, deep);
+  assert.equal(trades.length, 3);
+  const after = inside(c, H, trades, meta);
+  assert.equal(after.state, 'all');
+  assert.equal(after.n, 2);
+  assert.equal(after.cov, 97);
+  // a candle too busy to read whole: its newest trades plus the big ones
+  const part = withCandle([], {}, { ...deep, complete: false, heldFrom: t0 + 90_000, big: true });
+  assert.equal(inside(c, H, part.trades, part.meta).state, 'big');
+  assert.equal(withCandle(newest, {}, null).trades, newest);
 });

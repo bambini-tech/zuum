@@ -42,7 +42,7 @@ test('every endpoint answers cleanly whatever CoinGecko sends', async () => {
     await new Promise(r => app.server.listen(0, r));
     const u = `http://127.0.0.1:${app.server.address().port}`;
     for (const p of ['/api/field?k=trending', '/api/field?k=gainers', '/api/search?q=bonk', `/api/token/${MINT}`, `/api/ohlcv/${MINT}?tf=4h`,
-      `/api/trades/${MINT}`, `/api/top/${MINT}`, `/api/wallet/${WALLET}`]) {
+      `/api/trades/${MINT}`, `/api/top/${MINT}`, `/api/wallet/${WALLET}`, `/api/candle/${MINT}?tf=1h&t=${Math.floor(Date.now() / 3_600_000) * 3_600_000 - 7_200_000}`]) {
       const r = await fetch(u + p), body = await r.text();
       assert.ok([200, 404, 502, 503].includes(r.status), `answer ${k} ${p}: ${r.status}`);
       const j = JSON.parse(body);

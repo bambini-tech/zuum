@@ -10,13 +10,13 @@ import { makeChart } from './chart.js';
 import { makeCinema } from './cinema.js';
 import { renderWallet } from './wallet.js';
 import { shareCard } from './share.js';
-import { inside, candlesOf, perCandle } from '../lib/inside.js';
+import { inside, candlesOf, perCandle, withCandle } from '../lib/inside.js';
 import { candlePath, wantedCandle } from '../lib/link.js';
 
 const TF = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 const A = {
   demo: false, list: 'trending', items: [], view: 'home',
-  tok: null, tf: TF[store.tf] ? store.tf : '15m', candles: [], tr: null, top: {}, counts: [], vols: [], memo: new Map(), from: null,
+  tok: null, tf: TF[store.tf] ? store.tf : '15m', candles: [], tr: null, top: {}, counts: [], vols: [], memo: new Map(), deep: new Map(),
   wallet: null, back: null, peek: null, load: 0, unWallet: null,
 };
 
@@ -173,31 +173,57 @@ pk.addEventListener('click', e => {
 /* ---------- the chart window ---------- */
 const acts = $('#cacts'), win = $('#win'), chartEl = $('#chart'), cview = $('#cview'), wview = $('#wview'), hint = $('#hint'), cstate = $('#cstate');
 const chart = makeChart($('#ccv'), {
-  openable: i => (A.counts[i] || 0) > 0,
+  openable: i => openable(i),
   trades: i => A.counts[i] || 0,
-  notOpenable: i => toast(A.candles[i] && A.from != null && A.candles[i][0] + TF[A.tf] > A.from
-    ? 'No trades held for this candle: CoinGecko returns the newest trades, and none of them landed here. Dotted candles open.'
-    : 'No wallets this far back: CoinGecko keeps the last 24 hours of trades. Dotted candles open.'),
-  onAnchor: () => setHint(),
+  notOpenable: () => toast('Nothing was traded in this candle.'),
+  onAnchor: i => { setHint(); if (i != null) soon(i); },
   onOpen: (i, rect) => openCandle(i, rect),
   hint: () => setHint(),
 });
+/* Every candle with volume opens: its trades are read in full when it does. */
+const openable = i => (A.counts[i] || 0) > 0 || (A.candles[i]?.[5] || 0) > 0;
 function setHint() {
-  const i = chart.anchor, ok = i != null && (A.counts[i] || 0) > 0;
+  const i = chart.anchor, ok = i != null && openable(i);
   const touch = matchMedia('(pointer: coarse)').matches;
   hint.textContent = i == null ? (touch ? 'Pinch to zoom · tap a candle' : 'Scroll to zoom · drag to pan · click a candle to anchor it')
     : ok ? (touch ? 'Anchored · pinch in or tap Open' : 'Anchored · scroll in, double-click or press Enter to open it')
-      : 'Anchored · no wallets this far back';
-  acts.hidden = !A.candles.length || !A.counts.some(n => n > 0);
+      : 'Anchored · nothing traded in this candle';
+  acts.hidden = !A.candles.length;
   $('#openc').hidden = !ok;
 }
-/* The candle with the most traded volume ZUUM can show: one click from the
-   chart to the most telling candle. */
+/* The candle with the most volume on the chart: one click to the most
+   telling candle. */
 function busiest() {
   let best = -1, bv = 0;
-  A.vols.forEach((v, i) => { if (v > bv) { bv = v; best = i; } });
+  A.candles.forEach((c, i) => { if (c[5] > bv) { bv = c[5]; best = i; } });
   return best;
 }
+
+/* ---------- a candle read in full ----------
+   /api/candle reads every trade between a candle's open and close from
+   CoinGecko's trades-in-a-range endpoint. It starts as soon as a candle is
+   anchored, so the read is usually done before the scroll in ends. */
+const deepKey = c => A.tf + ':' + c[0];
+function readCandle(i) {
+  const c = A.candles[i]; if (!c || !A.tok) return Promise.resolve(null);
+  const k = deepKey(c), have = A.deep.get(k);
+  if (have) return have.then ? have : Promise.resolve(have);
+  const n = A.load;
+  const p = API.candle(A.tok.mint, A.tf, c[0]).then(d => {
+    if (n !== A.load || !A.tr) return null;
+    A.deep.set(k, d);
+    // its trades join the token's, so Follow and the dots see them too
+    A.tr = { ...A.tr, trades: withCandle(A.tr.trades, {}, d).trades };
+    countTrades(); chart.draw(); followRings();
+    return d;
+  }, e => { A.deep.delete(k); throw e; });
+  A.deep.set(k, p);
+  return p;
+}
+let soonT = 0;
+/* a candle the newest trades already cover in full needs no read of its own */
+const needsRead = i => { const r = A.candles[i] && resOf(i); return !!r && (r.loading || r.state !== 'all') && openable(i); };
+const soon = i => { clearTimeout(soonT); soonT = setTimeout(() => { if (chart.anchor === i && needsRead(i)) readCandle(i).catch(() => {}); }, 280); };
 const cinema = makeCinema(cview, {
   at: i => resOf(i),
   count: () => A.candles.length,
@@ -211,14 +237,15 @@ const cinema = makeCinema(cview, {
   following: () => store.follow,
   onFollow: a => { store.setFollow(a); followRings(); toast(a ? `Following ${short(a)}: rings mark its candles on the chart.` : 'Stopped following.'); },
   onScan: a => openWallet(a, 'candle'),
-  onStep: i => { chart.state.anchor = i; crumbs(); here(i); },
+  onStep: i => { chart.state.anchor = i; crumbs(); here(i); fillIn(i); },
   onShare: () => openShare(),
   onExit: () => { here(null); cview.hidden = true; chartEl.classList.remove('off'); A.view = 'chart'; chart.anchorAt(cinema.i); setHint(); crumbs(); },
 });
 function resOf(i) {
   const c = A.candles[i]; if (!c || !A.tr) return null;
-  const k = A.tf + ':' + i;
-  if (!A.memo.has(k)) A.memo.set(k, inside(c, TF[A.tf], A.tr.trades, A.tr, A.top));
+  const k = deepKey(c), d = A.deep.get(k);
+  if (d && d.then) return { ...inside(c, TF[A.tf], A.tr.trades, A.tr, A.top), loading: true };
+  if (!A.memo.has(k)) A.memo.set(k, inside(c, TF[A.tf], A.tr.trades, d ? withCandle([], A.tr, d).meta : A.tr, A.top));
   return A.memo.get(k);
 }
 function followRings() {
@@ -229,8 +256,6 @@ function countTrades() {
   const tfm = TF[A.tf], tr = A.tr?.trades || [], c = A.candles;
   A.memo.clear();
   ({ counts: A.counts, vols: A.vols } = perCandle(c, tfm, tr));
-  if (!c.length || !tr.length) { A.from = null; return; }
-  A.from = Math.min(...tr.map(x => x.t));
 }
 
 function trail() {
@@ -274,7 +299,7 @@ async function tintFor(t) {
 
 async function openToken(t, push = true, want = null) {
   const n = ++A.load;
-  A.tok = { ...t }; A.view = 'chart'; A.back = null; A.wallet = null; A.candles = []; A.tr = null; A.top = {}; A.counts = []; A.memo.clear();
+  A.tok = { ...t }; A.view = 'chart'; A.back = null; A.wallet = null; A.candles = []; A.tr = null; A.top = {}; A.counts = []; A.memo.clear(); A.deep.clear();
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
   showWin(); trail(); tape(A.tok);
   $$('#tfs .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tf === A.tf)));
@@ -295,14 +320,13 @@ async function openToken(t, push = true, want = null) {
     if (!A.candles.length) { cstate.innerHTML = '<span>CoinGecko has no candles for this token yet.</span>'; return; }
     countTrades();
     cstate.hidden = true; hint.hidden = false;
-    chart.set(A.candles, TF[A.tf], A.tf, A.from); followRings(); setHint();
+    chart.set(A.candles, TF[A.tf], A.tf); followRings(); setHint();
     if (tr.error) toast('Trades did not load: the chart works, its candles cannot open yet.');
     const top = API.top(t.mint).then(tp => { if (n === A.load) { A.top = tp || {}; A.memo.clear(); } }).catch(() => {});
     if (want?.at != null) {
       // a shared link: straight into its candle, once the labels are in
       const i = A.candles.findIndex(c => c[0] === want.at);
       if (i < 0) { toast('That candle is not on this chart any more.'); here(null); }
-      else if (!(A.counts[i] > 0)) { chart.anchorAt(i); setHint(); toast('That candle has left the 24-hour trade window: its wallets are gone.'); here(null); }
       else { await top; if (n === A.load) { chart.anchorAt(i); openCandle(i, null); } }
     }
   } catch (e) {
@@ -318,7 +342,7 @@ async function switchTf(tf) {
   try {
     const o = await API.ohlcv(A.tok.mint, tf);
     if (n !== A.load) return;
-    A.candles = o.candles || []; countTrades(); chart.set(A.candles, TF[tf], tf, A.from); followRings(); setHint();
+    A.candles = o.candles || []; countTrades(); chart.set(A.candles, TF[tf], tf); followRings(); setHint();
   } catch (e) { toast(e.message); }
 }
 $('#tfs').addEventListener('click', e => { const b = e.target.closest('[data-tf]'); if (b) switchTf(b.dataset.tf); });
@@ -333,10 +357,35 @@ $('#busiest').addEventListener('click', () => {
   setTimeout(() => { if (A.view === 'chart' && chart.anchor === i) chart.open(); }, REDUCED ? 0 : 420);
 });
 
-function openCandle(i, rect) {
-  const res = resOf(i); if (!res) return;
+let opening = null;
+async function openCandle(i, rect) {
+  const c = A.candles[i]; if (!c || opening === c) return;
+  let res = resOf(i); if (!res) return;
+  const d = A.deep.get(deepKey(c));
+  if ((!d || d.then) && res.state !== 'all') {
+    // read the candle in full before it opens
+    const n = A.load, tf = A.tf; opening = c;
+    cstate.hidden = false; cstate.innerHTML = '<span><span class="spin"></span>Reading every trade in this candle from CoinGecko…</span>';
+    let failed = null;
+    try { await readCandle(i); } catch (e) { failed = e; }
+    opening = null;
+    if (n !== A.load || tf !== A.tf || A.view !== 'chart') return;
+    cstate.hidden = true;
+    res = resOf(i);
+    if (failed) toast(res.n ? 'CoinGecko did not send the whole candle: showing the trades ZUUM holds.' : failed.message);
+    if (failed && !res.n) return;
+  }
+  if (!res.n) { toast(res.state === 'all' ? 'CoinGecko has no trades on record for this candle.' : 'No trades held for this candle.'); return; }
   A.view = 'candle'; chartEl.classList.add('off'); cview.hidden = false; wview.hidden = true; hint.hidden = true;
   cinema.open(i, rect); crumbs(); here(i);
+  // its neighbours, so ‹ › step straight into full candles
+  for (const j of [i - 1, i + 1]) if (needsRead(j)) readCandle(j).catch(() => {});
+}
+/* a step in Cinema onto a candle not read yet: read it, then redraw */
+function fillIn(i) {
+  const c = A.candles[i], d = c && A.deep.get(deepKey(c));
+  if ((d && !d.then) || !needsRead(i)) return;
+  readCandle(i).then(() => { if (cinema.on && cinema.i === i) cinema.refresh(); }, () => { if (cinema.on && cinema.i === i) cinema.refresh(); });
 }
 /* The address of what is on screen: an opened candle has its own link. */
 const candleUrl = i => candlePath(A.tok.mint, A.tf, A.candles[i][0]);

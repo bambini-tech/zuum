@@ -92,3 +92,44 @@ test('live mode: the key never appears in an API response', async () => {
   }
   live.server.close();
 });
+
+test('a candle reads in full, with validated inputs', async () => {
+  const mint = demoTokens[0];
+  const o = await (await get(`/api/ohlcv/${mint}?tf=1d`)).json();
+  const c = o.candles[5];
+  const d = await (await get(`/api/candle/${mint}?tf=1d&t=${c[0]}`)).json();
+  assert.equal(d.complete, true);
+  assert.ok(d.trades.length > 100);
+  assert.ok(d.trades.every(x => x.t >= c[0] && x.t < c[0] + 86_400_000));
+  assert.equal((await get(`/api/candle/${mint}?tf=2m&t=${c[0]}`)).status, 400);
+  assert.equal((await get(`/api/candle/${mint}?tf=1h&t=${c[0] + 1}`)).status, 400);
+  assert.equal((await get(`/api/candle/${mint}?tf=1h&t=${Date.now() + 3_600_000 - (Date.now() % 60_000)}`)).status, 400);
+  assert.equal((await get(`/api/candle/${mint}?tf=1h&t=abc`)).status, 400);
+});
+
+test('live mode: a candle is read page after page with the cursor, then the big trades', async () => {
+  const mint = demoTokens[0], t0 = Math.floor(Date.now() / 3_600_000) * 3_600_000 - 5 * 3_600_000, seen = [];
+  const row = (k, usd) => ({ id: 'r' + k, attributes: { block_timestamp: new Date(t0 + 1000 + k * 1000).toISOString(), volume_in_usd: String(usd), from_token_address: 'So11111111111111111111111111111111111111112', to_token_address: mint, tx_from_address: 'WaLLet111111111111111111111111111111111111a', price_to_in_usd: '1', tx_hash: 'h' + k } });
+  const fake = async url => {
+    const u = new URL(String(url)); seen.push(u);
+    const big = u.searchParams.has('trade_volume_in_usd_greater_than'), page = Number(u.searchParams.get('cursor') || 0);
+    const body = big ? { data: [row(900, 5000)], meta: { next_cursor: null } } : { data: [row(page * 2, 10), row(page * 2 + 1, 10)], meta: { next_cursor: String(page + 1) } };
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const live = createApp({ PORT: '0', COINGECKO_API_KEY: KEY, DATA_DIR: './data-test', CANDLE_PAGES: '3' }, { log: () => {}, fetchImpl: fake });
+  await new Promise(r => live.server.listen(0, r));
+  const d = await (await fetch(`http://127.0.0.1:${live.server.address().port}/api/candle/${mint}?tf=1h&t=${t0}`)).json();
+  live.server.close();
+  const range = seen.filter(u => u.pathname.endsWith('/trades/range'));
+  assert.equal(range.length, 4);                       // three pages, then one read of the big trades
+  assert.equal(range[0].searchParams.get('from'), new Date(t0).toISOString().slice(0, 16));
+  assert.equal(range[0].searchParams.get('per_page'), '300');
+  assert.equal(range[1].searchParams.get('cursor'), '1');
+  assert.equal(d.complete, false);
+  assert.equal(d.big, true);
+  assert.equal(d.trades.length, 7);
+  assert.equal(d.pages, 4);
+  assert.ok(allowed(`/onchain/networks/solana/tokens/${mint}/trades/range`));
+  assert.ok(allowed(`/onchain/networks/solana/pools/${mint}/trades/range`));
+  assert.ok(!allowed(`/onchain/networks/solana/tokens/${mint}/trades/range/x`));
+});

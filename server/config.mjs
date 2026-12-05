@@ -21,6 +21,8 @@ export function loadConfig(env = process.env) {
     walletPerMinute: num(env.WALLET_PER_MINUTE, 20),   // wallet scans per visitor per minute
     recordTokens: list(env.RECORD_TOKENS),             // mints whose trades are kept from day one
     recordEvery: Math.max(60, num(env.RECORD_INTERVAL_S, 180)),
+    candlePages: Math.max(1, Math.min(10, num(env.CANDLE_PAGES, 4))), // pages of 300 trades read for one opened candle
+    candlePerMinute: num(env.CANDLE_PER_MINUTE, 40),  // opened candles per visitor per minute
     bigTradeUsd: num(env.BIG_TRADE_USD, 500),          // the second trades read: only trades above this
   };
 }

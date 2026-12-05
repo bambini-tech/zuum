@@ -6,7 +6,7 @@
 
    People never wait on this: only crawlers get the token-level text, it has a
    short time limit, and anything that fails falls back to the plain preview. */
-import { inside, finding, short } from '../public/lib/inside.js';
+import { inside, finding, short, withCandle } from '../public/lib/inside.js';
 import { wantedCandle, cardWhen } from '../public/lib/link.js';
 
 const TFMS = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
@@ -47,7 +47,10 @@ export async function previewFor(api, path, search, { timeoutMs = 2500 } = {}) {
     const [o, tr] = await Promise.all([api.ohlcv(mint, tf), api.trades(mint)]);
     const c = (o.candles || []).find(x => x[0] === want.at);
     if (!c) return { title: `${head} on ZUUM`, description: `Zoom into any ${sym} candle and see which wallets moved it. Data from CoinGecko.` };
-    const res = inside(c, TFMS[tf], tr.trades || [], tr);
+    // a real candle of the chart: read it in full, as the page does when it opens
+    const full = api.candle ? await api.candle(mint, tf, c[0]).catch(() => null) : null;
+    const { trades, meta } = withCandle(tr.trades || [], tr, full);
+    const res = inside(c, TFMS[tf], trades, meta);
     return {
       title: `${sym} · ${tf.toUpperCase()} candle · ${cardWhen(c[0], tf)} · ${pct(res.ch * 100)}`,
       description: `${finding(res)} ${res.n} trades inside. ZUUM's reading of CoinGecko data.`,
