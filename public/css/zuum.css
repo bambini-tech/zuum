@@ -164,21 +164,26 @@ body.tinted .ground::before { opacity: .35; }
 
 /* ---------- the field ---------- */
 .field { position: fixed; inset: 0; z-index: 1; }
-#fcv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#fcv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .fcap {
   position: absolute; left: 50%; bottom: calc(var(--foot) + 4px); transform: translateX(-50%); margin: 0; white-space: nowrap;
   font: 500 9px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); pointer-events: none;
 }
 body.win-open .fcap, body.win-open .tip, body.win-open .intro { display: none; }
+.intro, .fcap { transition: opacity .35s ease; }
+body.fzoom .intro, body.fzoom .fcap { opacity: 0; }
+.fwhole { position: absolute; z-index: 4; left: 50%; bottom: 52px; transform: translateX(-50%); animation: pop .2s ease-out; }
+body.win-open .fwhole { display: none; }
 .intro { --il: calc(var(--gut) + var(--lw) + 18px); --ir: calc(var(--gut) + var(--rw) + 18px); position: absolute; left: var(--il); right: var(--ir); top: calc(var(--band) + 26px); margin: 0 auto; max-width: 560px; text-align: center; pointer-events: none; }
 .intro__h { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; color: var(--ink); text-wrap: balance; }
 .intro__steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 12px 0 0; padding: 0; list-style: none; font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .intro__steps li { display: flex; align-items: center; gap: 7px; }
 .intro__steps b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 600; letter-spacing: 0; }
-.tip { position: absolute; z-index: 5; width: 232px; padding: 12px 14px; border-radius: 16px; pointer-events: none; background: var(--pane-solid); font-size: 12.5px; }
+.tip { position: absolute; z-index: 5; width: 252px; padding: 12px 14px; border-radius: 16px; pointer-events: none; background: var(--pane-solid); font-size: 12.5px; }
 .tip b { font-size: 14px; }
 .tip p { margin: 6px 0 0; color: var(--ink-2); }
 .tip .pr { font: 12px var(--mono); margin-top: 2px; }
+.tip__mini { display: block; width: 100%; height: 66px; margin-top: 9px; }
 .pbar { display: flex; height: 4px; border-radius: 2px; overflow: hidden; margin-top: 8px; background: var(--ink-4); }
 .pbar i { display: block; height: 100%; }
 .pbar .b { background: var(--up); }
@@ -236,7 +241,7 @@ body.win-open .fcap, body.win-open .tip, body.win-open .intro { display: none; }
 .pk__p { margin-top: 12px; display: flex; align-items: baseline; gap: 10px; font-family: var(--mono); }
 .pk__p b { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
 .pk__p span { font-size: 12px; }
-.spark { display: block; width: 100%; height: 54px; margin: 10px 0 4px; }
+.pk__mini { display: block; width: 100%; height: 86px; margin: 10px 0 4px; }
 .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin: 10px 0 14px; border-radius: 14px; overflow: hidden; background: var(--hair); box-shadow: 0 0 0 1px var(--hair); }
 .facts div { background: rgba(255, 255, 255, .82); padding: 9px 10px; min-width: 0; }
 .facts b { display: block; font: 600 12.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -409,6 +414,7 @@ body.tinted .win::before { opacity: 1; }
 
 /* phone: the list is a sheet, the watchlist swaps in for it */
 @media (max-width: 720px) {
+  .fwhole { top: calc(var(--band) + 10px); bottom: auto; }
   :root { --band: 104px; --gut: 10px; --foot: 28px; }
   .band { grid-template-columns: 1fr auto; grid-template-rows: 52px 44px; gap: 0 8px; align-content: start; }
   .mark small { display: none; }

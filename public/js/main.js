@@ -7,6 +7,7 @@ import { store } from './store.js';
 import { water, logoHue } from './water.js';
 import { makeField } from './field.js';
 import { makeChart } from './chart.js';
+import { drawMini } from './mini.js';
 import { makeCinema } from './cinema.js';
 import { renderWallet } from './wallet.js';
 import { shareCard } from './share.js';
@@ -27,7 +28,11 @@ API.status().then(s => {
 }).catch(() => {});
 
 /* ---------- the field and the list ---------- */
-const field = makeField($('#fcv'), { onPick: (t, at) => peek(t, at) });
+const field = makeField($('#fcv'), {
+  onPick: (t, at) => peek(t, at),
+  // the hover card's chart: the chart window's own read, in its timeframe
+  mini: (t, cv) => API.ohlcv(t.mint, A.tf).then(d => { if (cv.isConnected && !drawMini(cv, d.candles, A.tf, 40)) cv.remove(); }).catch(() => cv.remove()),
+});
 
 function rowHTML(t, sel) {
   return `<button class="row" data-mint="${esc(t.mint)}" aria-current="${sel === t.mint}">${logoHTML(t)}`
@@ -123,7 +128,7 @@ async function peek(t, at) {
   const w = store.watching(t.mint);
   pk.innerHTML = `<div class="pk__h">${logoHTML(t, 'lg')}<div><div class="pk__s">${esc(t.symbol)}</div><span class="pk__n">${esc(t.name)}</span></div><button class="chip chip--x" data-p="close" aria-label="Close">✕</button></div>`
     + `<div class="pk__p"><b>$${price(t.price)}</b><span class="${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)} 24h</span></div>`
-    + `<svg class="spark" viewBox="0 0 300 54" preserveAspectRatio="none" aria-hidden="true"></svg>`
+    + `<canvas class="pk__mini" aria-label="${esc(A.tf.toUpperCase())} chart, newest candles"></canvas>`
     + `<div class="facts"><div><b>${usd(t.mcap)}</b><i>Market cap</i></div><div><b>${usd(t.liq)}</b><i>Liquidity</i></div><div><b>${usd(t.vol24)}</b><i>Volume 24h</i></div>`
     + `<div><b data-f="age">${age(t.created)}</b><i>Age</i></div><div><b data-f="gt">…</b><i>GT score</i></div><div><b data-f="top10">…</b><i>Top 10 hold</i></div>`
     + `<div><b data-f="holders">…</b><i>Holders</i></div><div><b data-f="mint">…</b><i>Mint auth.</i></div><div><b data-f="freeze">…</b><i>Freeze auth.</i></div></div>`
@@ -143,14 +148,9 @@ async function peek(t, at) {
     if (d.created) set('age', age(d.created));
     A.peek = { ...t, ...d, logo: t.logo || d.logo };
   }).catch(() => ['gt', 'top10', 'mint', 'freeze', 'holders'].forEach(k => { const el = pk.querySelector(`[data-f="${k}"]`); if (el) el.textContent = '–'; }));
-  API.ohlcv(mint, '1h').then(d => {
-    if (A.peek?.mint !== mint) return;
-    const c = (d.candles || []).slice(-48); if (c.length < 2) return;
-    const lo = Math.min(...c.map(x => x[3])), hi = Math.max(...c.map(x => x[2])) || 1, rg = hi - lo || hi * 0.01;
-    const pts = c.map((x, k) => `${((k / (c.length - 1)) * 300).toFixed(1)},${(50 - ((x[4] - lo) / rg) * 46).toFixed(1)}`).join(' ');
-    const up = c[c.length - 1][4] >= c[0][1];
-    pk.querySelector('.spark').innerHTML = `<polyline points="${pts}" fill="none" stroke="${up ? '#2e9b72' : '#cf5a5d'}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
-  }).catch(() => {});
+  // the chart in miniature: the same candles Scan opens with
+  const mc = pk.querySelector('.pk__mini');
+  API.ohlcv(mint, A.tf).then(d => { if (A.peek?.mint === mint && mc.isConnected && !drawMini(mc, d.candles, A.tf, 60)) mc.remove(); }).catch(() => mc.remove());
 }
 function place(at) {
   if (innerWidth < 720) return; // the phone pins it above the sheet (CSS)
