@@ -88,11 +88,13 @@ const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).j
 export const water = {
   ok: !!gl,
   frame,
-  /* a token's hue (0..360), or null for the plain daylight */
+  /* a token's colours: one hue (0..360) or two [main, second], or null
+     for the plain daylight */
   tint(hue) {
     want = hue == null ? null : hue;
     if (hue != null) {
-      const a = hsl(hue, 58, 52), b = hsl((hue + 24) % 360, 58, 52);
+      const [h1, h2] = Array.isArray(hue) ? hue : [hue, (hue + 24) % 360];
+      const a = hsl(h1, 58, 52), b = hsl(h2 ?? (h1 + 24) % 360, 58, 52);
       from = to; to = lerp(a, [0, 0, 0], 0.22); to2 = lerp(b, [0, 0, 0], 0.22);
       document.documentElement.style.setProperty('--tint-a', hex(a));
       document.documentElement.style.setProperty('--tint-b', hex(b));
@@ -102,8 +104,10 @@ export const water = {
   },
 };
 
-/* The colour of a logo: the strongest hue among its saturated pixels, or
-   null when it has none (a black, white or grey mark keeps the plain light). */
+/* The colours of a logo, as DiDo reads them: the strongest hue among its
+   saturated pixels and, when the mark has one, a second clearly different
+   hue ([main, second]); null when it has no colour (a black, white or grey
+   mark keeps the plain light). */
 export function logoHue(url) {
   return new Promise(done => {
     if (!url) return done(null);
@@ -126,7 +130,9 @@ export function logoHue(url) {
         }
         if (!seen || coloured / seen < 0.08) return done(null);
         let best = 0; for (let i = 1; i < 24; i++) if (bins[i] > bins[best]) best = i;
-        done(best * 15 + 7.5);
+        const far = i => Math.min(Math.abs(i - best), 24 - Math.abs(i - best)) >= 3;
+        let second = -1; for (let i = 0; i < 24; i++) if (far(i) && bins[i] >= bins[best] * 0.2 && (second < 0 || bins[i] > bins[second])) second = i;
+        done([best * 15 + 7.5, second < 0 ? (best * 15 + 31.5) % 360 : second * 15 + 7.5]);
       } catch { done(null); }
     };
     img.onerror = () => done(null);

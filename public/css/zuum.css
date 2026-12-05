@@ -4,8 +4,12 @@
    No inline styles anywhere (CSP style-src 'self'): every dynamic value is
    set from script through the CSSOM. */
 
+/* the token colours glide from one token to the next */
+@property --tint-a { syntax: '<color>'; inherits: true; initial-value: rgb(140, 195, 225); }
+@property --tint-b { syntax: '<color>'; inherits: true; initial-value: rgb(240, 200, 140); }
 :root {
   color-scheme: light;
+  transition: --tint-a 1.4s ease, --tint-b 1.4s ease;
   --bg: #f4f6f6;
   --ink: #0a0a0a;
   --ink-2: rgba(10, 10, 10, .62);
@@ -248,6 +252,15 @@ body.win-open .fcap, body.win-open .tip, body.win-open .intro { display: none; }
   border-radius: 24px; display: flex; flex-direction: column; overflow: hidden;
   background: rgba(255, 255, 255, .5); animation: win .34s cubic-bezier(.2, .8, .2, 1);
 }
+/* the token's colours inside the window too, faint, behind the chart: the
+   water seen through the glass (never on text, a control or data) */
+.win::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 1.2s ease;
+  background:
+    radial-gradient(70% 60% at 0% 0%, color-mix(in srgb, var(--tint-a) 16%, transparent), transparent 70%),
+    radial-gradient(60% 60% at 100% 100%, color-mix(in srgb, var(--tint-b) 14%, transparent), transparent 70%);
+}
+body.tinted .win::before { opacity: 1; }
 @keyframes win { from { opacity: 0; transform: translateY(14px) scale(.985); } }
 .wh { display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--hair); min-height: 62px; }
 .trail { display: flex; align-items: center; gap: 10px; min-width: 0; }
