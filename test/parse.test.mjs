@@ -44,7 +44,8 @@ test('token: safety facts read as given, missing ones stay null', () => {
   );
   assert.equal(s.ch24, 5);
   assert.equal(s.pool, POOL);
-  assert.equal(s.safety.freezeAuthority, 'yes');
+  assert.equal(s.safety.freezeAuthority, true);
+  assert.equal(s.safety.mintAuthority, false);
   assert.equal(s.safety.top10, 63.9);
   assert.equal(s.safety.honeypot, null);
   assert.equal(tokenSummary({ data: { attributes: { address: MINT } } }, null).safety.gtScore, null);
@@ -75,6 +76,9 @@ test('top lists: addresses only, invalid ones dropped', () => {
   assert.equal(t.traders.length, 1);
   assert.equal(t.traders[0].realized, 4268490.5);
   assert.equal(t.holders[0].label, 'Raydium');
+  const n = topLists({ data: { attributes: { traders: [{ address: W1, label: 'Jupiter <b>' }] } } }, { data: { attributes: { holders: [{ address: W1, label: 'Wallet 1' }] } } });
+  assert.equal(n.traders[0].label, 'Jupiter b');
+  assert.equal(n.holders[0].label, null);
 });
 
 test('wallet: holdings by value, PnL per token, swaps read from the quote side', () => {
@@ -94,4 +98,16 @@ test('wallet: holdings by value, PnL per token, swaps read from the quote side',
   assert.equal(w.swaps[0].buy, true);
   assert.equal(w.swaps[0].symbol, 'MOSS');
   assert.equal(walletSummary(W1, null, null, null).holdings.length, 0);
+});
+
+test('authority: "no" is renounced, "yes" or an address is active', async () => {
+  const { authority } = await import('../server/parse.mjs');
+  assert.equal(authority('no'), false);
+  assert.equal(authority('No'), false);
+  assert.equal(authority(false), false);
+  assert.equal(authority('yes'), true);
+  assert.equal(authority(true), true);
+  assert.equal(authority('7xKpAbcdefghijkLmnopqrstuvwxyz3fQa1234'), true);
+  assert.equal(authority(null), null);
+  assert.equal(authority(''), null);
 });

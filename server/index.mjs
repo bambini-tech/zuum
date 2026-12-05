@@ -19,7 +19,7 @@ import { loadConfig } from './config.mjs';
 import { Cache } from './cache.mjs';
 import { RateLimiter, DailyBudget, visitorKey } from './limit.mjs';
 import { makeUpstream } from './upstream.mjs';
-import { makeLive, TFS } from './data.mjs';
+import { makeLive, TFS, TFMS } from './data.mjs';
 import { demo } from './demo.mjs';
 import { Recorder } from './recorder.mjs';
 import { B58 } from './parse.mjs';
@@ -105,7 +105,7 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
     try {
       switch (name) {
         case 'status':
-          return json(res, 200, { version: VERSION, demo: config.demo, credits: { left: budget.left, cap: budget.cap }, recording: recorder ? recorder.tokens.length : 0 });
+          return json(res, 200, { version: VERSION, demo: config.demo, credits: { left: budget.left, cap: budget.cap }, recording: recorder ? recorder.tokens.length : 0, candlePages: config.candlePages });
         case 'field': {
           const k = url.searchParams.get('k') || 'trending';
           if (!['trending', 'new', 'tail', 'gainers'].includes(k)) return json(res, 400, { error: 'unknown list' });
@@ -128,6 +128,15 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
           return json(res, 200, await api.ohlcv(arg, tf), 30);
         }
         case 'trades': return json(res, 200, await api.trades(arg), 20);
+        case 'candle': {
+          // one candle read in full: its timeframe and its open time, on the minute
+          const tf = url.searchParams.get('tf') || '', t = Number(url.searchParams.get('t'));
+          if (!TFS.includes(tf)) return json(res, 400, { error: 'unknown timeframe' });
+          if (!Number.isSafeInteger(t) || t % TFMS['1m'] !== 0 || t > Date.now() || t < Date.now() - 400 * 86_400_000) return json(res, 400, { error: 'not a candle time' });
+          if (!limiter.hit('candle:' + who, config.candlePerMinute)) return json(res, 429, { error: 'Too many candles opened. Give it a minute.' });
+          const d = await api.candle(arg, tf, t);
+          return json(res, 200, d, t + TFMS[tf] < Date.now() - 60_000 ? 3600 : 20);
+        }
         case 'top': return json(res, 200, await api.top(arg), 60);
         case 'wallet':
           if (!limiter.hit('wallet:' + who, config.walletPerMinute)) return json(res, 429, { error: 'Too many wallet scans. Give it a minute.' });

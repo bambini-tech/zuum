@@ -62,6 +62,14 @@ export function logosFromMulti(json) {
   return m;
 }
 
+/* An authority as CoinGecko gives it ("yes"/"no", a flag, or an address) into
+   true (still active), false (renounced) or null (not known). */
+export function authority(v) {
+  if (v == null || v === '') return null;
+  if (v === false || /^(no|false|none|null|renounced|disabled|0)$/i.test(String(v).trim())) return false;
+  return true;
+}
+
 /** One token: its market data and top pool, plus the safety facts from /info. */
 export function tokenSummary(tokJson, infoJson) {
   const a = tokJson?.data?.attributes || {};
@@ -79,11 +87,12 @@ export function tokenSummary(tokJson, infoJson) {
     vol24: num(a.volume_usd?.h24),
     mcap: num(a.market_cap_usd) ?? num(a.fdv_usd),
     pool: pool.address || null,
+    created: pool.pool_created_at || null,   // the top pool's launch: the token's age on the market
     safety: {
       gtScore: num(i.gt_score),
       verified: i.gt_verified === true,
-      mintAuthority: i.mint_authority ?? null,
-      freezeAuthority: i.freeze_authority ?? null,
+      mintAuthority: authority(i.mint_authority),
+      freezeAuthority: authority(i.freeze_authority),
       honeypot: i.is_honeypot ?? null,
       top10: num(dist.top_10),
       holders: num(i.holders?.count),
@@ -132,14 +141,21 @@ export function mergeTrades(...lists) {
   return [...m.values()].sort((a, b) => b.t - a.t);
 }
 
-/** Top traders and holders: only addresses and a number each, for labels. */
+/* CoinGecko's name for an address (an exchange, a pool, a known trader), as
+   plain text; its placeholder names ("Wallet 1") say nothing and are dropped */
+const nameOf = v => {
+  const t = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40) : '';
+  return t && !/^wallet \d+$/i.test(t) ? t : null;
+};
+
+/** Top traders and holders: addresses, a number each and CoinGecko's address labels. */
 export function topLists(tradersJson, holdersJson) {
   const traders = arr(tradersJson?.data?.attributes?.traders)
     .filter(x => B58.test(x?.address || ''))
-    .map(x => ({ a: x.address, realized: num(x.realized_pnl_usd) }));
+    .map(x => ({ a: x.address, realized: num(x.realized_pnl_usd), label: nameOf(x.label || x.name) }));
   const holders = arr(holdersJson?.data?.attributes?.holders)
     .filter(x => B58.test(x?.address || ''))
-    .map(x => ({ a: x.address, pct: num(x.percentage), label: x.label ? String(x.label).slice(0, 40) : null }));
+    .map(x => ({ a: x.address, pct: num(x.percentage), label: nameOf(x.label) }));
   return { traders, holders };
 }
 

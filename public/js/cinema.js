@@ -123,7 +123,7 @@ export function makeCinema(host, opt) {
   function build() {
     const res = v.res; if (!res) { ov.innerHTML = ''; return; }
     const n = opt.count(), stack = opt.stack();
-    const sideTxt = res.state === 'all' ? 'every trade held' : res.state === 'big' ? `newest trades + all over ${usd(res.bigTradeUsd)}` : 'outside the trade window';
+    const sideTxt = res.loading ? 'reading every trade…' : res.state === 'all' ? 'every trade held' : res.state === 'big' ? `newest trades + all over ${usd(res.bigTradeUsd)}` : 'no trades on record';
     let h = `<div class="cv__tools"><button class="chip" data-v="back">← Chart</button>`
       + `<div class="seg" role="group" aria-label="Stack style"><button class="chip" data-v="plates" aria-pressed="${stack === 'plates'}">Plates</button><button class="chip" data-v="columns" aria-pressed="${stack === 'columns'}">Columns</button></div>`
       + `<button class="chip chip--ic" data-v="out" aria-label="Zoom out">−</button><button class="chip chip--ic" data-v="in" aria-label="Zoom in">+</button><button class="chip cv__share" data-v="share" aria-label="Share this candle"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8v8.4M4.9 4.9 8 1.8l3.1 3.1M3.2 8.6v4.9h9.6V8.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Share</span></button></div>`
@@ -132,9 +132,9 @@ export function makeCinema(host, opt) {
       + `<button class="varr varr--r" data-v="next" aria-label="Later candle" ${v.i >= n - 1 ? 'disabled' : ''}>›</button>`;
     const tot = res.bv + res.sv;
     h += `<div class="cv__hud"><p class="cv__when"><b>${esc(opt.sym())}</b> · ${esc(opt.tf().toUpperCase())} candle · ${esc(when(res))} · <span class="${res.up ? 'up' : 'dn'}">${pct(res.ch * 100)}</span> · ${res.n} trade${res.n === 1 ? '' : 's'}</p>`
-      + `<p class="cv__sub">${esc(finding(res))}</p>`
+      + `<p class="cv__sub">${esc(res.loading ? 'Reading every trade in this candle from CoinGecko…' : finding(res))}</p>`
       + (tot ? `<div class="cv__bar"><span class="up">${usd(res.bv)} · ${res.buys.length} bought</span><div class="pbar"><i class="b"></i><i class="s"></i></div><span class="dn">${res.sells.length} sold · ${usd(res.sv)}</span></div>` : '')
-      + `<p class="cv__own">Trades from CoinGecko. The finding and the labels are ZUUM's own reading.</p></div>`;
+      + `<p class="cv__own">Trades and address names from CoinGecko. The finding and the other labels are ZUUM's own reading.</p></div>`;
     if (v.sel) h += popHTML(v.sel);
     ov.innerHTML = h;
     const bar = ov.querySelector('.pbar .b'); if (bar) bar.style.width = (res.bv / (tot || 1)) * 100 + '%';
@@ -230,11 +230,13 @@ export function makeCinema(host, opt) {
     const res = opt.at(i);
     if (!res) return;
     v.i = i; v.res = res; v.G = stackGeo(res, opt.stack()); v.sel = null; v.hov = null; v.hovNb = null; v.slide = d;
-    if (res.state === 'none') toast('Older than the trade window: CoinGecko keeps 24 hours of trades, so this candle has no wallets.');
+    if (res.state === 'none' && !res.loading) toast('CoinGecko has no trades on record for this candle.');
     build(); opt.onStep(i); redraw();
   };
   /* the scene as it stands, without the hover, for the share card */
   v.snapshot = () => { v.hov = null; v.hovNb = null; v.frame(); return cv; };
+  /* the same candle with fresher contents (its full read arrived) */
+  v.refresh = () => { if (!v.on) return; const res = opt.at(v.i); if (!res) return; v.res = res; v.G = stackGeo(res, opt.stack()); v.sel = null; build(); redraw(); };
   v.restack = () => { if (v.res) { v.G = stackGeo(v.res, opt.stack()); build(); redraw(); } };
   v.refollow = () => { v.follow = opt.following(); build(); redraw(); };
   v.zoom = du => { if (v.anim) return; v.u = Math.max(0.04, Math.min(1.4, v.u + du)); if (v.u <= 0.05) v.close(); else redraw(); };

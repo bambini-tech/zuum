@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inside, finding, group, coverageOf, labelsFor, candlesOf, pressure, short, usd } from '../public/lib/inside.js';
+import { inside, finding, group, coverageOf, labelsFor, candlesOf, pressure, short, usd, candleAt, perCandle } from '../public/lib/inside.js';
 
 const H = 3_600_000, T0 = 1_700_000_000_000;
 const tr = (k, wallet, buy, amount, dt = k * 1000) => ({ id: 'x' + k, t: T0 + dt, buy, usd: amount, price: 1, wallet, tx: 'tx' + k });
@@ -33,7 +33,7 @@ test('coverageOf: all, big, none', () => {
 test('inside: a candle past the window says so', () => {
   const r = inside([T0, 1, 1, 1, 1, 10], H, [], { completeFrom: T0 + 5 * H });
   assert.equal(r.state, 'none');
-  assert.match(finding(r), /Older than the trade window/);
+  assert.match(finding(r), /no trades on record/);
 });
 
 test('finding: one wallet, a few wallets, a crowd, and the other side', () => {
@@ -75,4 +75,36 @@ test('pressure, short, usd', () => {
   assert.equal(usd(2.5e6), '$2.50M');
   assert.equal(usd(-50), '-$50');
   assert.equal(usd(null), '–');
+});
+
+test('candleAt and perCandle: by time, across gaps CoinGecko leaves out', () => {
+  // three candles, the hour between the 2nd and 3rd missing (no trades then)
+  const candles = [[T0, 1, 1, 1, 1, 1], [T0 + H, 1, 1, 1, 1, 1], [T0 + 3 * H, 1, 1, 1, 1, 1]];
+  const trades = [tr(1, 'A', true, 10, 5), tr(2, 'B', true, 20, 3 * H + 9), tr(3, 'C', false, 5, 2 * H + 1), tr(4, 'D', true, 1, 3 * H + 10)];
+  assert.equal(candleAt(candles, H, T0 + 3 * H + 9), 2);
+  assert.equal(candleAt(candles, H, T0 + 2 * H + 1), -1);
+  assert.equal(candleAt(candles, H, T0 - 1), -1);
+  const { counts, vols } = perCandle(candles, H, trades);
+  assert.deepEqual(counts, [1, 0, 2]);
+  assert.deepEqual(vols, [10, 0, 21]);
+});
+
+test('a candle read in full: every trade, no duplicates, coverage "all"', async () => {
+  const { withCandle, inside } = await import('../public/lib/inside.js');
+  const H = 3_600_000, t0 = 10 * H, c = [t0, 1, 1.2, 0.9, 1.1, 300];
+  const W = 'WaLLet111111111111111111111111111111111111a';
+  const newest = [{ id: 'n1', t: 30 * H, buy: true, usd: 5, wallet: W }];
+  const deep = { t0, trades: [{ id: 'd1', t: t0 + 60_000, buy: true, usd: 200, wallet: W }, { id: 'd2', t: t0 + 120_000, buy: false, usd: 90, wallet: W }], complete: true, heldFrom: t0, big: false, bigTradeUsd: 500 };
+  const before = inside(c, H, newest, { completeFrom: 29 * H });
+  assert.equal(before.state, 'none');
+  const { trades, meta } = withCandle(newest, { completeFrom: 29 * H }, deep);
+  assert.equal(trades.length, 3);
+  const after = inside(c, H, trades, meta);
+  assert.equal(after.state, 'all');
+  assert.equal(after.n, 2);
+  assert.equal(after.cov, 97);
+  // a candle too busy to read whole: its newest trades plus the big ones
+  const part = withCandle([], {}, { ...deep, complete: false, heldFrom: t0 + 90_000, big: true });
+  assert.equal(inside(c, H, part.trades, part.meta).state, 'big');
+  assert.equal(withCandle(newest, {}, null).trades, newest);
 });

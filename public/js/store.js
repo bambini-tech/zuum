@@ -3,7 +3,7 @@
 const KEY = 'zuum:v1';
 const keep = t => ({ mint: t.mint, symbol: String(t.symbol || '').slice(0, 24), name: String(t.name || '').slice(0, 64), logo: t.logo || null });
 
-let S = { watch: [], recent: [], follow: null, stack: 'plates', tf: '1h' };
+let S = { watch: [], recent: [], follow: null, stack: 'plates', tf: '15m' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* private mode */ }
 if (!Array.isArray(S.watch)) S.watch = [];
 if (!Array.isArray(S.recent)) S.recent = [];

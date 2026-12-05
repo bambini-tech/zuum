@@ -2,7 +2,7 @@
    What it holds (plates by value, tinted by profit or loss), how it did
    (open and closed PnL), and its latest swaps. Reading only: ZUUM never
    connects a wallet. */
-import { esc, usd, short, pct, ago, fit, toast } from './dom.js';
+import { esc, usd, short, pct, ago, fit, toast, logoHTML } from './dom.js';
 import { BUY, SELL, OTH, PJ, camOf, drawBlock, shadow, pill, rot } from './g3d.js';
 
 const QUOTE = new Set(['So11111111111111111111111111111111111111112', '11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB']);
@@ -23,8 +23,8 @@ export function renderWallet(host, w, opt) {
     + `<div class="kpis"><div><b>${usd(w.value)}</b><i>Holdings on Solana</i></div><div><b>${signedUsd(w.unrealized)}</b><i>Open PnL</i></div><div><b>${signedUsd(w.realized)}</b><i>Closed PnL</i></div>`
     + `<div><b>${w.winShare == null ? '–' : w.winShare + '%'}</b><i>Closed in profit</i></div><div><b>${w.tokens ?? '–'}</b><i>Tokens traded</i></div><div><b>${esc(firstSeen)}</b><i>${w.firstSeenDays != null ? 'Since first trade' : 'Oldest swap shown'}</i></div></div>`
     + `<div class="ws__g"><div class="ws__stack"><canvas aria-label="Holdings stacked by value, tinted by profit or loss"></canvas></div><div class="ws__l">`
-    + `<div><h3>Holdings · ${holds.length}</h3>${holds.length ? holds.slice(0, 20).map(h => { const r = roi(h); return `<button class="hrow" ${QUOTE.has(h.mint) ? 'disabled' : `data-mint="${esc(h.mint)}"`}><span class="logo logo--xs" aria-hidden="true">${esc((h.symbol || '?').slice(0, 1))}</span><span><b>${esc(h.symbol)}</b>${h.mint === opt.here ? '<span class="here">this chart</span>' : ''}</span><span class="mono">${usd(h.value)}</span><span class="mono ${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '–' : pct(r * 100)}</span></button>`; }).join('') : '<p class="empty">No holdings on Solana.</p>'}</div>`
-    + `<div><h3>Latest swaps</h3>${w.swaps?.length ? w.swaps.slice(0, 12).map(s => `<div class="srow"><span class="mute">${esc(ago(s.t))}</span><span class="side-b ${s.buy ? 'up' : 'dn'}">${s.buy ? '▲ buy' : '▼ sell'}</span><b>${esc(s.symbol || short(s.mint))}</b><span class="mono">${usd(s.usd)}</span></div>`).join('') : '<p class="empty">No swaps in CoinGecko\'s recent wallet trades.</p>'}</div>`
+    + `<div><h3>Holdings · ${holds.length}</h3>${holds.length ? holds.slice(0, 20).map(h => { const r = roi(h); return `<button class="hrow" ${QUOTE.has(h.mint) ? 'disabled' : `data-mint="${esc(h.mint)}"`}>${logoHTML(h, 'xs')}<span><b>${esc(h.symbol)}</b>${h.mint === opt.here ? '<span class="here">this chart</span>' : ''}</span><span class="mono">${usd(h.value)}</span><span class="mono ${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '–' : pct(r * 100)}</span></button>`; }).join('') : '<p class="empty">No holdings on Solana.</p>'}</div>`
+    + `<div><h3>Latest swaps</h3>${w.swaps?.length ? w.swaps.slice(0, 12).map(s => `<div class="srow"><span class="mute">${esc(ago(s.t))}</span><span class="side-b ${s.buy ? 'up' : 'dn'}">${s.buy ? '▲ buy' : '▼ sell'}</span><b class="srow__t">${logoHTML(s, 'xs')}${esc(s.symbol || short(s.mint))}</b><span class="mono">${usd(s.usd)}</span></div>`).join('') : '<p class="empty">No swaps in CoinGecko\'s recent wallet trades.</p>'}</div>`
     + `<p class="note">Holdings, PnL and swaps from CoinGecko's wallet data on Solana. Tags and the profit share are ZUUM's own reading. Click a holding to open its chart.</p></div></div>`;
   host.scrollTop = 0;
 
@@ -35,6 +35,13 @@ export function renderWallet(host, w, opt) {
   };
 
   const cv = host.querySelector('canvas');
+  // the holdings' logos on the plates' labels, drawn once they arrive (same origin: the canvas stays clean)
+  const pics = new Map();
+  for (const h of holds.slice(0, 8)) if (h.logo) {
+    const im = new Image(); im.decoding = 'async';
+    im.onload = () => { pics.set(h.mint, im); draw(); };
+    im.src = '/api/logo?u=' + encodeURIComponent(h.logo);
+  }
   const draw = () => {
     const F = fit(cv); if (!F) return;
     const { g, W, H } = F; g.clearRect(0, 0, W, H);
@@ -54,7 +61,9 @@ export function renderWallet(host, w, opt) {
       for (let k = 0; k < 6 && placed.some(v => Math.abs(v - y) < 26); k++) y += 26;
       placed.push(y);
       g.strokeStyle = 'rgba(10,10,10,.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(pt[0], pt[1]); g.lineTo(pt[0] + 14, y); g.stroke();
-      pill(g, pt[0] + 14, y, `${String(q.h.symbol).slice(0, 10)}  ${usd(q.h.value)}${q.r == null ? '' : '  ' + pct(q.r * 100)}`);
+      const im = pics.get(q.h.mint), x0 = pt[0] + 14;
+      pill(g, x0, y, `${im ? '   ' : ''}${String(q.h.symbol).slice(0, 10)}  ${usd(q.h.value)}${q.r == null ? '' : '  ' + pct(q.r * 100)}`);
+      if (im) { g.save(); g.beginPath(); g.arc(x0 + 13, y, 8, 0, 6.283); g.clip(); g.fillStyle = '#fff'; g.fill(); g.drawImage(im, x0 + 5, y - 8, 16, 16); g.restore(); }
     });
   };
   const ro = new ResizeObserver(draw); ro.observe(cv);

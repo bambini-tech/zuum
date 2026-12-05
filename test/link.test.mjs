@@ -12,7 +12,7 @@ test('a candle link round-trips', () => {
 
 test('wantedCandle takes only a known timeframe and a whole time', () => {
   assert.deepEqual(wantedCandle(''), { tf: null, at: null });
-  assert.deepEqual(wantedCandle('?tf=5m&at=abc'), { tf: null, at: null });
+  assert.deepEqual(wantedCandle('?tf=2m&at=abc'), { tf: null, at: null });
   assert.deepEqual(wantedCandle('?at=1e15'), { tf: null, at: null });
   assert.deepEqual(wantedCandle('?at=-1796396400000'), { tf: null, at: null });
   assert.deepEqual(wantedCandle('?tf=1d&e2e'), { tf: '1d', at: null });

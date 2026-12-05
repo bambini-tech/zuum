@@ -25,6 +25,15 @@ export const pct = v => (v == null || !Number.isFinite(v) ? '–' : (v >= 0 ? '+
 export const signed = (v, f) => (v == null || !Number.isFinite(v) ? '–' : (v >= 0 ? '+' : '-') + f(Math.abs(v)));
 export const cls = v => (v == null || !Number.isFinite(v) ? '' : v >= 0 ? 'up' : 'dn');
 
+/* A token's age from its launch time: "45m", "6h", "12d", "1.4y". */
+export function age(iso) {
+  const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return '–';
+  const h = Math.max(0, (Date.now() - t) / 3_600_000);
+  if (h < 1) return Math.max(1, Math.round(h * 60)) + 'm';
+  if (h < 48) return Math.round(h) + 'h';
+  if (h < 24 * 365) return Math.round(h / 24) + 'd';
+  return (h / 24 / 365).toFixed(1) + 'y';
+}
 export function ago(t) {
   const s = Math.max(0, (Date.now() - t) / 1000);
   if (s < 90) return Math.round(s) + 's ago';

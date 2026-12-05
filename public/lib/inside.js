@@ -34,7 +34,7 @@ export function group(trades) {
 /* How far a candle's trades can be trusted to be all of them:
    'all'  every trade in the candle is held (the newest read or the recorder reaches back past it)
    'big'  the newest trades plus every trade over the size floor
-   'none' older than the trade window: nothing to show */
+   'none' nothing held for it (not read in full yet, or nothing on record) */
 export function coverageOf(t0, t1, meta = {}) {
   const { completeFrom, bigFrom, recordedFrom } = meta;
   if ((completeFrom != null && completeFrom <= t0) || (recordedFrom != null && recordedFrom <= t0)) return 'all';
@@ -48,6 +48,9 @@ export function labelsFor(block, res, top = {}) {
   const tr = (top.traders || []).findIndex(x => x.a === block.a);
   const ho = (top.holders || []).find(x => x.a === block.a);
   const total = res.bv + res.sv;
+  // CoinGecko's own name for the address comes first: an exchange, a pool, a known trader
+  const name = (tr >= 0 && top.traders[tr].label) || ho?.label;
+  if (name) out.push({ k: 'name', t: name, key: true });
   if (block.usd >= 5000 && block.usd >= total * 0.15) out.push({ k: 'whale', t: 'Whale', key: true });
   if (tr >= 0) out.push({ k: 'trader', t: `Top trader #${tr + 1}`, key: true });
   if (ho) out.push({ k: 'holder', t: ho.pct != null ? `Holds ${ho.pct.toFixed(ho.pct < 1 ? 2 : 1)}%` : 'Top holder', key: false });
@@ -73,7 +76,7 @@ export function inside(candle, tfMs, trades, meta = {}, top = {}) {
 
 /* The sentence a candle opens with. */
 export function finding(res) {
-  if (!res.n) return res.state === 'none' ? 'Older than the trade window: no wallets to show for this candle.' : 'No trades in this candle.';
+  if (!res.n) return res.state === 'none' ? 'CoinGecko has no trades on record for this candle.' : 'No trades in this candle.';
   const up = res.up, lead = up ? res.buys : res.sells, lv = up ? res.bv : res.sv, ov = up ? res.sv : res.bv;
   const verb = up ? 'bought' : 'sold', side = up ? 'buying' : 'selling';
   if (!lead.length) return `No ${up ? 'buys' : 'sells'} held for this candle: ${up ? 'sellers' : 'buyers'} did all ${usd(ov)} of it.`;
@@ -87,6 +90,22 @@ export function finding(res) {
   }
   if (ov > lv * 1.15) s += ` ${up ? 'Sellers' : 'Buyers'} traded more (${usd(ov)}), yet price ${up ? 'rose' : 'fell'}.`;
   return s;
+}
+
+/* The candle a trade belongs to, or -1. CoinGecko leaves out intervals with
+   no trades, so candles are not evenly spaced: find it by time, never by
+   counting intervals from the first candle. */
+export function candleAt(candles, tfMs, t) {
+  let lo = 0, hi = candles.length - 1, at = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (candles[m][0] <= t) { at = m; lo = m + 1; } else hi = m - 1; }
+  return at >= 0 && t < candles[at][0] + tfMs ? at : -1;
+}
+
+/* Trades and USD per candle, by time. */
+export function perCandle(candles, tfMs, trades) {
+  const counts = new Array(candles.length).fill(0), vols = new Array(candles.length).fill(0);
+  for (const x of trades) { const i = candleAt(candles, tfMs, x.t); if (i >= 0) { counts[i]++; vols[i] += x.usd || 0; } }
+  return { counts, vols };
 }
 
 /* The candles a wallet traded in, for Follow. */
@@ -105,3 +124,21 @@ export const pressure = it => {
   const b = it.buyers || it.buys || 0, s = it.sellers || it.sells || 0;
   return b + s ? b / (b + s) : 0.5;
 };
+
+/* A candle read in full (/api/candle) on top of the token's newest trades:
+   its trades joined without duplicates, and the coverage it gives that one
+   candle. `deep` is { trades, complete, heldFrom, big, bigTradeUsd }. */
+export function withCandle(trades, meta = {}, deep = null) {
+  if (!deep) return { trades, meta };
+  const seen = new Set(deep.trades.map(x => x.id));
+  const min = (a, b) => (a == null ? b : b == null ? a : Math.min(a, b));
+  return {
+    trades: deep.trades.concat(trades.filter(x => !seen.has(x.id))),
+    meta: {
+      ...meta,
+      completeFrom: min(meta.completeFrom, deep.complete ? deep.t0 : deep.heldFrom),
+      bigFrom: deep.big ? min(meta.bigFrom, deep.t0) : meta.bigFrom,
+      bigTradeUsd: deep.bigTradeUsd || meta.bigTradeUsd,
+    },
+  };
+}

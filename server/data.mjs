@@ -4,8 +4,11 @@
 import { fieldFromPools, logosFromMulti, tokenSummary, candles, tradesFrom, mergeTrades, topLists, walletSummary, B58 } from './parse.mjs';
 
 const MIN = 60_000;
-const TF = { '1h': ['hour', 1, 1 * MIN], '4h': ['hour', 4, 5 * MIN], '1d': ['day', 1, 15 * MIN] };
+const TF = { '1m': ['minute', 1, 0.5 * MIN], '5m': ['minute', 5, 1 * MIN], '15m': ['minute', 15, 2 * MIN], '1h': ['hour', 1, 1 * MIN], '4h': ['hour', 4, 5 * MIN], '1d': ['day', 1, 15 * MIN] };
 export const TFS = Object.keys(TF);
+export const TFMS = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1h': 60 * MIN, '4h': 240 * MIN, '1d': 1440 * MIN };
+/* CoinGecko's range reads take a minute-exact ISO time */
+const iso = ms => new Date(ms).toISOString().slice(0, 16);
 
 export function makeLive({ get, cache, config, recorder }) {
   async function cached(key, ttl, fn) {
@@ -119,10 +122,54 @@ export function makeLive({ get, cache, config, recorder }) {
       });
     },
 
+    /* One candle, read in full: every trade between its open and its close,
+       from CoinGecko's trades-in-a-time-range endpoint, page after page (300
+       a page) up to config.candlePages. A candle with more trades than that
+       keeps its newest pages plus every trade over the big-trade floor. This
+       is what lets any candle on the chart open, not only the last 24 h. A
+       closed candle never changes, so it is kept for six hours. */
+    async candle(mint, tf, t0) {
+      const t1 = t0 + TFMS[tf], closed = t1 < Date.now() - MIN;
+      return cached(`candle:${mint}:${tf}:${t0}`, closed ? 360 * MIN : 0.5 * MIN, async () => {
+        const q = { from: iso(t0), to: iso(t1), per_page: 300 };
+        const read = async (path, extra, most) => {
+          let trades = [], cursor = null, pages = 0;
+          do {
+            const j = await get(path, { ...q, ...extra, cursor });
+            trades = trades.concat(tradesFrom(j, mint));
+            cursor = typeof j?.meta?.next_cursor === 'string' && j.meta.next_cursor ? j.meta.next_cursor : null;
+            pages++;
+          } while (cursor && pages < most);
+          return { trades, complete: !cursor, pages };
+        };
+        let all;
+        try { all = await read(`/onchain/networks/solana/tokens/${mint}/trades/range`, {}, config.candlePages); }
+        catch (e) {
+          const t = await api.token(mint).catch(() => null);
+          if (!t?.pool) throw e;
+          all = await read(`/onchain/networks/solana/pools/${t.pool}/trades/range`, {}, config.candlePages);
+        }
+        let big = null;
+        if (!all.complete) big = await read(`/onchain/networks/solana/tokens/${mint}/trades/range`, { trade_volume_in_usd_greater_than: config.bigTradeUsd }, 2).catch(() => null);
+        const inside = x => x.t >= t0 && x.t < t1;
+        const recorded = recorder ? recorder.read(mint).filter(inside) : [];
+        const trades = mergeTrades(all.trades, big ? big.trades : [], recorded).filter(inside);
+        return {
+          tf, t0, trades,
+          complete: all.complete,
+          // when the candle is not complete: the newest trades reach back to here
+          heldFrom: all.complete ? t0 : (all.trades.length ? Math.max(t0, Math.min(...all.trades.map(x => x.t))) : t1),
+          big: !all.complete && !!big?.complete,
+          bigTradeUsd: config.bigTradeUsd,
+          pages: all.pages + (big ? big.pages : 0),
+        };
+      });
+    },
+
     async top(mint) {
       return cached('top:' + mint, 15 * MIN, async () => {
         const [tr, ho] = await Promise.allSettled([
-          get(`/onchain/networks/solana/tokens/${mint}/top_traders`, { traders: 20, sort: 'realized_pnl_usd_desc' }),
+          get(`/onchain/networks/solana/tokens/${mint}/top_traders`, { traders: 20, sort: 'realized_pnl_usd_desc', include_address_label: true }),
           get(`/onchain/networks/solana/tokens/${mint}/top_holders`, { holders: 20 }),
         ]);
         return topLists(tr.status === 'fulfilled' ? tr.value : null, ho.status === 'fulfilled' ? ho.value : null);
@@ -138,7 +185,15 @@ export function makeLive({ get, cache, config, recorder }) {
         ]);
         if ([bal, pnl, trd].every(r => r.status !== 'fulfilled')) throw bal.reason;
         const v = r => (r.status === 'fulfilled' ? r.value : null);
-        return walletSummary(addr, v(bal), v(pnl), v(trd));
+        const w = walletSummary(addr, v(bal), v(pnl), v(trd));
+        // logos for what it holds and swapped: one tokens/multi read, kept a day
+        const mints = [...new Set([...w.holdings.slice(0, 20), ...w.swaps].map(x => x.mint).filter(m => m && B58.test(m)))].slice(0, 30);
+        const l = mints.length ? await logos(mints) : new Map();
+        return {
+          ...w,
+          holdings: w.holdings.map(h => ({ ...h, logo: l.get(h.mint) || null })),
+          swaps: w.swaps.map(x => ({ ...x, logo: l.get(x.mint) || null })),
+        };
       });
     },
   };

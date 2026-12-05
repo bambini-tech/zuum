@@ -1,7 +1,7 @@
 /* A candle's own link and its time on the share card. Pure, so the page and
    node --test share them. */
 
-export const TFS = ['1h', '4h', '1d'];
+export const TFS = ['1m', '5m', '15m', '1h', '4h', '1d'];
 
 /* /t/<mint>?tf=1h&at=<candle open, ms> */
 export const candlePath = (mint, tf, t0) => `/t/${mint}?tf=${tf}&at=${t0}`;
