@@ -1,7 +1,7 @@
 /* ZUUM by DigitalDon: zoom into any Solana candle and see who moved it.
    Home field → token card → Scan → the chart in a glass window → anchor a
    candle → scroll in → the candle in 3D, its wallets inside → a wallet's scan. */
-import { $, $$, esc, price, pct, usd, short, logoHTML, toast, B58, REDUCED } from './dom.js';
+import { $, $$, esc, price, pct, usd, short, logoHTML, toast, B58, REDUCED, age } from './dom.js';
 import * as API from './api.js';
 import { store } from './store.js';
 import { water, logoHue } from './water.js';
@@ -124,8 +124,9 @@ async function peek(t, at) {
   pk.innerHTML = `<div class="pk__h">${logoHTML(t, 'lg')}<div><div class="pk__s">${esc(t.symbol)}</div><span class="pk__n">${esc(t.name)}</span></div><button class="chip chip--x" data-p="close" aria-label="Close">✕</button></div>`
     + `<div class="pk__p"><b>$${price(t.price)}</b><span class="${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)} 24h</span></div>`
     + `<svg class="spark" viewBox="0 0 300 54" preserveAspectRatio="none" aria-hidden="true"></svg>`
-    + `<div class="facts"><div><b>${usd(t.liq)}</b><i>Liquidity</i></div><div><b>${usd(t.vol24)}</b><i>Volume 24h</i></div><div><b data-f="gt">…</b><i>GT score</i></div>`
-    + `<div><b data-f="top10">…</b><i>Top 10 hold</i></div><div><b data-f="mint">…</b><i>Mint auth.</i></div><div><b data-f="freeze">…</b><i>Freeze auth.</i></div></div>`
+    + `<div class="facts"><div><b>${usd(t.mcap)}</b><i>Market cap</i></div><div><b>${usd(t.liq)}</b><i>Liquidity</i></div><div><b>${usd(t.vol24)}</b><i>Volume 24h</i></div>`
+    + `<div><b data-f="age">${age(t.created)}</b><i>Age</i></div><div><b data-f="gt">…</b><i>GT score</i></div><div><b data-f="top10">…</b><i>Top 10 hold</i></div>`
+    + `<div><b data-f="holders">…</b><i>Holders</i></div><div><b data-f="mint">…</b><i>Mint auth.</i></div><div><b data-f="freeze">…</b><i>Freeze auth.</i></div></div>`
     + `<div class="pk__b"><button class="btn" data-p="scan">Scan</button><button class="btn btn--ghost" data-p="watch" aria-pressed="${w}">${w ? '★ Watching' : '☆ Watch'}</button></div>`
     + `<p class="pk__m">Market data and safety facts from CoinGecko · GeckoTerminal.</p>`;
   pk.hidden = false;
@@ -138,8 +139,10 @@ async function peek(t, at) {
     set('top10', s.top10 != null ? Math.round(s.top10) + '%' : '–');
     set('mint', s.mintAuthority == null ? '–' : s.mintAuthority ? 'Active' : 'Renounced');
     set('freeze', s.freezeAuthority == null ? '–' : s.freezeAuthority ? 'Active' : 'Renounced');
+    set('holders', s.holders != null ? Math.round(s.holders).toLocaleString('en-US') : '–');
+    if (d.created) set('age', age(d.created));
     A.peek = { ...t, ...d, logo: t.logo || d.logo };
-  }).catch(() => ['gt', 'top10', 'mint', 'freeze'].forEach(k => { const el = pk.querySelector(`[data-f="${k}"]`); if (el) el.textContent = '–'; }));
+  }).catch(() => ['gt', 'top10', 'mint', 'freeze', 'holders'].forEach(k => { const el = pk.querySelector(`[data-f="${k}"]`); if (el) el.textContent = '–'; }));
   API.ohlcv(mint, '1h').then(d => {
     if (A.peek?.mint !== mint) return;
     const c = (d.candles || []).slice(-48); if (c.length < 2) return;
@@ -255,7 +258,7 @@ $('#win').addEventListener('click', e => {
 function tape(t) {
   const cell = (v, l) => `<div><b>${v}</b><i>${l}</i></div>`;
   $('#tape').innerHTML = !t ? '' : cell('$' + price(t.price), 'Price') + cell(`<span class="${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)}</span>`, '24h')
-    + cell(usd(t.liq), 'Liquidity') + cell(usd(t.vol24), 'Volume 24h') + cell(usd(t.mcap), 'Market cap');
+    + cell(usd(t.mcap), 'Market cap') + cell(usd(t.liq), 'Liquidity') + cell(usd(t.vol24), 'Volume 24h') + cell(age(t.created), 'Age');
 }
 
 function showWin() {

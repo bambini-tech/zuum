@@ -125,7 +125,7 @@ function item(t) {
     mint: t.mint, symbol: t.symbol, name: t.name, price: last, ch1: (last / hr - 1) * 100, ch24: (last / day - 1) * 100,
     liq: t.liq, vol24: h.slice(-24).reduce((a, x) => a + x[5], 0), mcap: t.liq * 6.5,
     buys: tr.filter(x => x.buy).length, sells: tr.filter(x => !x.buy).length, buyers, sellers,
-    pool: t.mint.slice(0, 40) + 'pool', dex: 'demo', created: null, logo: null,
+    pool: t.mint.slice(0, 40) + 'pool', dex: 'demo', created: new Date(nowHour() - (20 + (t.seed % 37) * 9) * 86_400_000 - (t.seed % 19) * HOUR).toISOString(), logo: null,
   };
 }
 
@@ -168,8 +168,8 @@ export const demo = {
   },
   async token(mint) {
     const t = need(mint), i = item(t);
-    return { mint, symbol: t.symbol, name: t.name, logo: null, price: i.price, ch24: i.ch24, liq: t.liq, vol24: i.vol24, mcap: i.mcap, pool: i.pool,
-      safety: { gtScore: t.gt, verified: t.gt > 85, mintAuthority: t.gt < 60 ? 'yes' : 'no', freezeAuthority: t.gt < 65 ? 'yes' : 'no', honeypot: 'no', top10: t.top10, holders: Math.round(t.liq / 40) } };
+    return { mint, symbol: t.symbol, name: t.name, logo: null, price: i.price, ch24: i.ch24, liq: t.liq, vol24: i.vol24, mcap: i.mcap, pool: i.pool, created: i.created,
+      safety: { gtScore: t.gt, verified: t.gt > 85, mintAuthority: t.gt < 60, freezeAuthority: t.gt < 65, honeypot: 'no', top10: t.top10, holders: Math.round(t.liq / 40) } };
   },
   async ohlcv(mint, tf) { return { tf, candles: candlesOf(need(mint), tf) }; },
   async trades(mint) {

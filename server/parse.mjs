@@ -62,6 +62,14 @@ export function logosFromMulti(json) {
   return m;
 }
 
+/* An authority as CoinGecko gives it ("yes"/"no", a flag, or an address) into
+   true (still active), false (renounced) or null (not known). */
+export function authority(v) {
+  if (v == null || v === '') return null;
+  if (v === false || /^(no|false|none|null|renounced|disabled|0)$/i.test(String(v).trim())) return false;
+  return true;
+}
+
 /** One token: its market data and top pool, plus the safety facts from /info. */
 export function tokenSummary(tokJson, infoJson) {
   const a = tokJson?.data?.attributes || {};
@@ -79,11 +87,12 @@ export function tokenSummary(tokJson, infoJson) {
     vol24: num(a.volume_usd?.h24),
     mcap: num(a.market_cap_usd) ?? num(a.fdv_usd),
     pool: pool.address || null,
+    created: pool.pool_created_at || null,   // the top pool's launch: the token's age on the market
     safety: {
       gtScore: num(i.gt_score),
       verified: i.gt_verified === true,
-      mintAuthority: i.mint_authority ?? null,
-      freezeAuthority: i.freeze_authority ?? null,
+      mintAuthority: authority(i.mint_authority),
+      freezeAuthority: authority(i.freeze_authority),
       honeypot: i.is_honeypot ?? null,
       top10: num(dist.top_10),
       holders: num(i.holders?.count),
