@@ -74,7 +74,7 @@ function scene(g, C, G, v, ox, labels) {
       for (let k = 0; k < 8 && placed.some(q => Math.abs(q - y) < 26); k++) y += 26;
       placed.push(y);
       g.strokeStyle = 'rgba(10,10,10,.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0] + 16, y); g.stroke();
-      pill(g, p[0] + 16, y, short(o.b.a) + '  ' + usd(o.b.usd));
+      pill(g, p[0] + 16, y, v.nameOf(o.b.a) + '  ' + usd(o.b.usd));
     });
   }
   return hits;
@@ -107,6 +107,7 @@ export function makeCinema(host, opt) {
   const v = { on: false, i: 0, res: null, G: null, u: 1, dy: 0, dp: 0, anim: null, sel: null, hov: null, hovNb: null, hits: [], W: 0, H: 0, slide: 0, drag: null, start: null };
   const phone = () => v.W < 640;
   v.isFollowed = a => !!opt.followed(a);
+  v.nameOf = a => opt.nameOf?.(a) || short(a);
 
   function cam(u) {
     const C = camOf(u, v.dy, v.dp);
@@ -146,7 +147,7 @@ export function makeCinema(host, opt) {
     if (b.others) return `<div class="pop" role="dialog" aria-label="Smaller wallets"><div class="pop__h"><span class="addr">${b.count} smaller wallets</span><button class="chip chip--x" data-v="unsel" aria-label="Close">✕</button></div><dl class="kv"><dt>${b.buy ? 'Bought' : 'Sold'} together</dt><dd>${usd(b.usd)}</dd><dt>Trades</dt><dd>${b.n}</dd></dl><p class="note">Grouped so the stack stays readable. Every one of them is in the candle's volume.</p></div>`;
     const side = b.buy ? res.bv : res.sv, tr = opt.trader(b.a), following = opt.followed(b.a);
     const span = b.first === b.last ? new Date(b.first).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : `${new Date(b.first).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })} – ${new Date(b.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
-    return `<div class="pop" role="dialog" aria-label="Wallet"><div class="pop__h"><span class="addr" title="${esc(b.a)}">${esc(short(b.a))}</span><span><button class="chip" data-v="copy">Copy</button> <button class="chip chip--x" data-v="unsel" aria-label="Close">✕</button></span></div>`
+    return `<div class="pop" role="dialog" aria-label="Wallet"><div class="pop__h"><span class="pop__n"><span class="addr" title="${esc(b.a)}">${esc(v.nameOf(b.a))}</span><button class="chip chip--ic" data-v="nick" aria-label="Nickname this wallet" title="Nickname"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8M3 10.2 10.9 2.3a1 1 0 0 1 1.4 0l1.4 1.4a1 1 0 0 1 0 1.4L5.8 13 2.5 13.5 3 10.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button></span><span><button class="chip" data-v="copy">Copy</button> <button class="chip chip--x" data-v="unsel" aria-label="Close">✕</button></span></div>`
       + `<div class="tags">${b.labels.length ? b.labels.map(l => `<span class="tag${l.key ? ' tag--k' : ''}">${esc(l.t)}</span>`).join('') : '<span class="tag">Wallet</span>'}</div>`
       + `<dl class="kv"><dt>${b.buy ? 'Bought' : 'Sold'} in this candle</dt><dd class="${b.buy ? 'up' : 'dn'}">${usd(b.usd)}</dd><dt>Share of the ${b.buy ? 'buying' : 'selling'}</dt><dd>${Math.round((b.usd / (side || 1)) * 100)}%</dd><dt>Trades</dt><dd>${b.n} · ${esc(span)}</dd>`
       + (tr ? `<dt>Realised PnL in ${sym}</dt><dd class="${tr.realized >= 0 ? 'up' : 'dn'}">${tr.realized >= 0 ? '+' : '-'}${usd(Math.abs(tr.realized))}</dd>` : '')
@@ -199,7 +200,7 @@ export function makeCinema(host, opt) {
     v.hits = row(g, C, fade, fade > 0.5 ? (phone() ? 2 : 4) : 0);
     if (v.hov && !v.hov.others && fade > 0.5) {
       const o = G.blocks.find(x => x.b === v.hov);
-      if (o) { const p = PJ(o.x - o.sx, o.y, o.z - o.sz, C); pill(g, p[0] - 12, p[1], short(o.b.a) + '  ' + usd(o.b.usd) + '  ' + o.b.n + 'x', 'r', true); }
+      if (o) { const p = PJ(o.x - o.sx, o.y, o.z - o.sz, C); pill(g, p[0] - 12, p[1], v.nameOf(o.b.a) + '  ' + usd(o.b.usd) + '  ' + o.b.n + 'x', 'r', true); }
     }
   };
 
@@ -266,6 +267,7 @@ export function makeCinema(host, opt) {
     else if (a === 'unsel') select(null);
     else if (a === 'share') opt.onShare?.();
     else if (a === 'scan' && v.sel) opt.onScan(v.sel.a);
+    else if (a === 'nick' && v.sel) opt.onNick?.(v.sel.a);
     else if (a === 'copy' && v.sel) navigator.clipboard?.writeText(v.sel.a).then(() => toast('Address copied.'), () => toast(v.sel.a));
     else if (a === 'follow' && v.sel) { opt.onFollow(v.sel.a, v.sel.labels?.find(l => l.key)?.t || null); v.refollow(); }
   });

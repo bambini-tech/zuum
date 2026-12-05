@@ -56,6 +56,11 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    the watchlist, with its label and last scanned value: one click scans it
    again. Rings mark every candle a followed wallet traded, on every chart.
    Follow works from a candle's wallet card and from the wallet scan.
+   **Nicknames:** the pencil next to a wallet's address names it ("Smart
+   money", "Dev wallet"). Following a wallet asks for one. The name stands in
+   for the address everywhere: the Wallets list, the wallet scan, the
+   candle's wallet card and the labels on the 3D plates. Like the watchlist,
+   nicknames stay in your browser.
 7. **Scan the wallet.** Holdings are stacked as plates with their logos,
    tinted by profit or loss, next to open and closed PnL, the share of closed tokens in profit,
    tokens traded, and the latest swaps. Click a holding to open its chart.

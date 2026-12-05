@@ -8,6 +8,7 @@ import { water, logoHue } from './water.js';
 import { makeField } from './field.js';
 import { makeChart } from './chart.js';
 import { drawMini } from './mini.js';
+import { askNick } from './nick.js';
 import { makeCinema } from './cinema.js';
 import { renderWallet } from './wallet.js';
 import { shareCard } from './share.js';
@@ -68,9 +69,13 @@ function side() {
   $('#wcount').textContent = store.watch.length || '';
   $('#watch').innerHTML = store.watch.length ? store.watch.map(t => row(t, true)).join('') : '<p class="empty">Watch a token from its card and it waits here.</p>';
   $('#fcount').textContent = store.wallets.length || '';
-  $('#wallets').innerHTML = store.wallets.length ? store.wallets.map(w => `<div class="row row--s row--w" data-wallet="${esc(w.a)}" role="button" tabindex="0" aria-label="Scan wallet ${esc(short(w.a))}">`
-    + `<span class="logo wmark" aria-hidden="true">${esc(w.a.slice(0, 2))}</span><span class="row__t"><span class="row__s mono">${esc(short(w.a))}</span><span class="row__n">${esc(w.label || 'Wallet')}</span></span>`
-    + `<span class="row__v">${w.value != null ? usd(w.value) : ''}</span><button class="row__x" data-unfollow="${esc(w.a)}" aria-label="Stop following ${esc(short(w.a))}">×</button></div>`).join('')
+  $('#wallets').innerHTML = store.wallets.length ? store.wallets.map(w => {
+    const nk = store.nick(w.a), sub = [nk ? short(w.a) : w.label || 'Wallet', nk ? w.label : null, w.value != null ? usd(w.value) : null].filter(Boolean).join(' · ');
+    return `<div class="row row--s row--w${nk ? ' row--nk' : ''}" data-wallet="${esc(w.a)}" role="button" tabindex="0" aria-label="Scan wallet ${esc(nk || short(w.a))}">`
+      + `<span class="logo wmark" aria-hidden="true">${esc((nk || w.a).slice(0, 2))}</span><span class="row__t"><span class="row__s${nk ? '' : ' mono'}">${esc(nk || short(w.a))}</span><span class="row__n">${esc(sub)}</span></span>`
+      + `<button class="row__x row__nk" data-renick="${esc(w.a)}" aria-label="Nickname ${esc(nk || short(w.a))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8M3 10.2 10.9 2.3a1 1 0 0 1 1.4 0l1.4 1.4a1 1 0 0 1 0 1.4L5.8 13 2.5 13.5 3 10.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>`
+      + `<button class="row__x" data-unfollow="${esc(w.a)}" aria-label="Stop following ${esc(nk || short(w.a))}">×</button></div>`;
+  }).join('')
     : '<p class="empty">Follow a wallet from a candle or its scan and it waits here. Rings mark its candles on every chart.</p>';
   $('#recent').innerHTML = store.recent.length ? store.recent.map(t => row(t, false)).join('') : '<p class="empty">Tokens you scan show up here.</p>';
   $('#clr').hidden = !store.recent.length;
@@ -80,6 +85,8 @@ $('#sidepane').addEventListener('click', e => {
   if (x) { store.unwatch(x.dataset.unwatch); side(); return; }
   const u = e.target.closest('[data-unfollow]');
   if (u) { store.unfollow(u.dataset.unfollow); side(); followRings(); if (cinema.on) cinema.refollow(); return; }
+  const rn = e.target.closest('[data-renick]');
+  if (rn) { renick(rn.dataset.renick); return; }
   const wr = e.target.closest('[data-wallet]');
   if (wr) { openWallet(wr.dataset.wallet, null); return; }
   const r = e.target.closest('[data-mint]'); if (!r) return;
@@ -244,6 +251,8 @@ const cinema = makeCinema(cview, {
   trader: a => (A.top.traders || []).find(x => x.a === a),
   reach: a => candlesOf(a, A.candles, TF[A.tf], A.tr?.trades || []).size,
   followed: a => store.followed(a),
+  nameOf: a => store.nick(a),
+  onNick: a => renick(a),
   onFollow: (a, label) => follow(a, { label }),
   onScan: a => openWallet(a, 'candle'),
   onStep: i => { chart.state.anchor = i; crumbs(); here(i); fillIn(i); },
@@ -260,10 +269,31 @@ function resOf(i) {
 /* Follow: the wallet joins Wallets on the home page, and rings mark the
    candles it traded on every chart. */
 function follow(a, info) {
-  const on = store.toggleFollow(a, info);
+  const on = store.toggleFollow(a, info), name = store.nick(a) || short(a);
   side(); followRings();
-  toast(on ? `Following ${short(a)}: it waits under Wallets on the home page, and rings mark its candles on every chart.` : `Stopped following ${short(a)}.`);
+  if (!on) { toast(`Stopped following ${name}.`); return on; }
+  // a new wallet on the list: offer it a name of its own
+  if (!store.nick(a)) {
+    askNick(a, { title: 'Following. Give it a nickname?', skip: 'Not now' }).then(n => {
+      if (n) { store.setNick(a, n); nicked(); }
+      toast(`Following ${store.nick(a) || short(a)}: it waits under Wallets on the home page, and rings mark its candles on every chart.`);
+    });
+  } else toast(`Following ${name}: it waits under Wallets on the home page, and rings mark its candles on every chart.`);
   return on;
+}
+/* give a wallet a nickname, or change or remove it */
+async function renick(a) {
+  const n = await askNick(a, { current: store.nick(a) || '' });
+  if (n === undefined) return;
+  const got = store.setNick(a, n);
+  nicked();
+  toast(got ? `${short(a)} is now “${got}”.` : `Nickname removed from ${short(a)}.`);
+}
+/* a nickname changed: every place that shows wallets follows */
+function nicked() {
+  side(); crumbs();
+  if (A.view === 'wallet' && A.wallet) { document.title = `${store.nick(A.wallet) || 'Wallet ' + short(A.wallet)} · ZUUM`; A.renameWallet?.(); }
+  if (cinema.on) cinema.refollow();
 }
 function followRings() {
   const set = new Set();
@@ -290,7 +320,7 @@ function crumbs() {
     const c = A.candles[cinema.i], lab = c ? new Date(c[0]).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
     parts.push(A.view === 'candle' ? `<b>Candle ${esc(lab)}</b>` : `<button data-c="candle">Candle ${esc(lab)}</button>`);
   }
-  if (A.view === 'wallet') parts.push(`<b>Wallet ${esc(short(A.wallet))}</b>`);
+  if (A.view === 'wallet') parts.push(`<b>${esc(store.nick(A.wallet) || 'Wallet ' + short(A.wallet))}</b>`);
   el.innerHTML = parts.join('<span aria-hidden="true">›</span>');
 }
 $('#win').addEventListener('click', e => {
@@ -441,7 +471,7 @@ async function openWallet(addr, back, push = true) {
   wview.hidden = false; wview.innerHTML = '<p class="wstate"><span><span class="spin"></span>Scanning the wallet through CoinGecko…</span></p>';
   crumbs();
   if (push && !back) history.pushState({ w: addr }, '', '/w/' + addr);
-  if (!back) document.title = `Wallet ${short(addr)} · ZUUM`;
+  if (!back) document.title = `${store.nick(addr) || 'Wallet ' + short(addr)} · ZUUM`;
   try {
     const w = await API.wallet(addr);
     if (n !== A.load) return;
@@ -449,8 +479,11 @@ async function openWallet(addr, back, push = true) {
     const label = tr >= 0 && A.tok ? `Top trader #${tr + 1} of ${A.tok.symbol}` : null;
     store.noteWallet(addr, { value: w.value }); side();
     A.unWallet = renderWallet(wview, w, {
+      bind: rename => { A.renameWallet = rename; },
       here: A.tok?.mint, label, onToken: mint => openHolding(mint, w),
       followed: () => store.followed(addr),
+      nick: () => store.nick(addr),
+      onNick: () => renick(addr),
       onFollow: () => { const on = follow(addr, { label, value: w.value }); if (cinema.on) cinema.refollow(); return on; },
     });
   } catch (e) {

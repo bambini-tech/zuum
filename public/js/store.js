@@ -9,11 +9,15 @@ const keepWallet = (a, i = {}, was = {}) => ({
   value: Number.isFinite(i.value) ? i.value : was.value ?? null, at: was.at || Date.now(),
 });
 
-let S = { watch: [], recent: [], wallets: [], stack: 'plates', tf: '15m' };
+const plainName = v => String(v || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+
+let S = { watch: [], recent: [], wallets: [], nicks: {}, stack: 'plates', tf: '15m' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* private mode */ }
 if (!Array.isArray(S.watch)) S.watch = [];
 if (!Array.isArray(S.recent)) S.recent = [];
 if (!Array.isArray(S.wallets)) S.wallets = [];
+if (!S.nicks || typeof S.nicks !== 'object' || Array.isArray(S.nicks)) S.nicks = {};
+for (const k of Object.keys(S.nicks)) if (!ADDR.test(k) || !plainName(S.nicks[k])) delete S.nicks[k];
 S.wallets = S.wallets.filter(w => w && ADDR.test(w.a));
 // one followed wallet, as before 0.8: it becomes the first of the list
 const old = 'follow' in S;
@@ -37,6 +41,15 @@ export const store = {
   seen(t) { S.recent = [keep(t), ...S.recent.filter(x => x.mint !== t.mint)].slice(0, 12); save(); },
   clearRecent() { S.recent = []; save(); },
   followed: a => S.wallets.some(w => w.a === a),
+  /* the visitor's own name for a wallet, or null */
+  nick: a => S.nicks[a] || null,
+  setNick(a, name) {
+    if (!ADDR.test(a || '')) return null;
+    const n = plainName(name);
+    if (n) { delete S.nicks[a]; S.nicks[a] = n; } else delete S.nicks[a];
+    const keys = Object.keys(S.nicks); if (keys.length > 300) delete S.nicks[keys[0]];
+    save(); return n || null;
+  },
   /* follow or stop following a wallet; `info` is what ZUUM knows of it (label, value) */
   toggleFollow(a, info) {
     if (!ADDR.test(a || '')) return false;
