@@ -9,7 +9,7 @@
 import { inside, finding, short } from '../public/lib/inside.js';
 import { wantedCandle, cardWhen } from '../public/lib/link.js';
 
-const TFMS = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
+const TFMS = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 const PLAIN = {
   title: 'ZUUM by DigitalDon',
   description: 'Zoom into any Solana candle and see who moved it: every wallet inside, biggest first. Data from CoinGecko.',

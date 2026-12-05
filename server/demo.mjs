@@ -67,7 +67,33 @@ function group(list, size) {
   }
   return out;
 }
-const candlesOf = (t, tf) => { const h = hourly(t); return tf === '1h' ? h.slice(-200) : tf === '4h' ? group(h, 4).slice(-200) : group(h, 24).slice(-200); };
+/* Minute candles for the last 25 hours: a path inside each hourly candle,
+   its volume the demo trades that land in it (so candles and trades agree). */
+const MINUTE = 60_000;
+function minutes(t) {
+  const h = hourly(t);
+  return once(`m:${t.mint}:${h[h.length - 1][0]}`, () => {
+    const vol = new Map();
+    for (const x of tradesOf(t)) { const k = Math.floor(x.t / MINUTE) * MINUTE; vol.set(k, (vol.get(k) || 0) + x.usd * 1.08); }
+    const out = [];
+    for (const [ts, o, hi, lo, c] of h.slice(-25)) {
+      const r = rng(t.seed * 31 + ts / HOUR);
+      let p = o;
+      for (let k = 0; k < 60; k++) {
+        const at = ts + k * MINUTE; if (at > Date.now()) break;
+        const goal = o + ((c - o) * (k + 1)) / 60, n = Math.max(lo, Math.min(hi, goal + (r() - 0.5) * (hi - lo) * 0.35));
+        const w = (hi - lo) * 0.06 * r();
+        out.push([at, p, Math.min(hi, Math.max(p, n) + w), Math.max(lo, Math.min(p, n) - w), n, vol.get(at) || 0]);
+        p = n;
+      }
+    }
+    return out;
+  });
+}
+const candlesOf = (t, tf) => {
+  if (tf === '1m' || tf === '5m' || tf === '15m') { const m = minutes(t); return (tf === '1m' ? m : group(m, tf === '5m' ? 5 : 15)).slice(-200); }
+  const h = hourly(t); return tf === '1h' ? h.slice(-200) : tf === '4h' ? group(h, 4).slice(-200) : group(h, 24).slice(-200);
+};
 
 /* Trades for the last 25 hourly candles: direction leans with the candle, sizes by persona. */
 function tradesOf(t) {

@@ -47,7 +47,7 @@ test('every response carries the security headers', async () => {
 
 test('inputs are validated', async () => {
   assert.equal((await get('/api/token/not-an-address')).status, 400);
-  assert.equal((await get(`/api/ohlcv/${demoTokens[0]}?tf=1m`)).status, 400);
+  assert.equal((await get(`/api/ohlcv/${demoTokens[0]}?tf=2m`)).status, 400);
   assert.equal((await get('/api/field?k=everything')).status, 400);
   assert.equal((await get('/api/logo?u=https://evil.example/x.png')).status, 400);
   assert.equal((await get('/api/logo?u=http://coin-images.coingecko.com/x.png')).status, 400);

@@ -13,10 +13,10 @@ import { shareCard } from './share.js';
 import { inside, candlesOf, perCandle } from '../lib/inside.js';
 import { candlePath, wantedCandle } from '../lib/link.js';
 
-const TF = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
+const TF = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 const A = {
   demo: false, list: 'trending', items: [], view: 'home',
-  tok: null, tf: TF[store.tf] ? store.tf : '1h', candles: [], tr: null, top: {}, counts: [], vols: [], memo: new Map(), from: null,
+  tok: null, tf: TF[store.tf] ? store.tf : '15m', candles: [], tr: null, top: {}, counts: [], vols: [], memo: new Map(), from: null,
   wallet: null, back: null, peek: null, load: 0, unWallet: null,
 };
 

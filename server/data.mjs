@@ -4,7 +4,7 @@
 import { fieldFromPools, logosFromMulti, tokenSummary, candles, tradesFrom, mergeTrades, topLists, walletSummary, B58 } from './parse.mjs';
 
 const MIN = 60_000;
-const TF = { '1h': ['hour', 1, 1 * MIN], '4h': ['hour', 4, 5 * MIN], '1d': ['day', 1, 15 * MIN] };
+const TF = { '1m': ['minute', 1, 0.5 * MIN], '5m': ['minute', 5, 1 * MIN], '15m': ['minute', 15, 2 * MIN], '1h': ['hour', 1, 1 * MIN], '4h': ['hour', 4, 5 * MIN], '1d': ['day', 1, 15 * MIN] };
 export const TFS = Object.keys(TF);
 
 export function makeLive({ get, cache, config, recorder }) {

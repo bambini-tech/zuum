@@ -412,7 +412,7 @@ body.win-open .fcap, body.win-open .tip, body.win-open .intro { display: none; }
   .win { top: calc(var(--band) + 6px); left: 6px; right: 6px; bottom: 6px; border-radius: 20px; }
   .wh { flex-wrap: wrap; gap: 8px; padding: 10px; min-height: 0; }
   .wh__r { width: 100%; margin: 0; }
-  .wh__r #pop { display: none; }
+  .wh__r #pop, .wh__r #zo, .wh__r #zi { display: none; }
   .wh__r #wclose { margin-left: auto; }
   .cv__hud { width: calc(100% - 20px); bottom: 10px; padding: 10px 14px 12px; }
   .cv__sub { font-size: 15px; }
