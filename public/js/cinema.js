@@ -5,6 +5,7 @@
    step. No replay: a candle opens complete. */
 import { esc, usd, short, pct, REDUCED, fit, toast } from './dom.js';
 import { finding } from '../lib/inside.js';
+import { makeLoader } from './loader.js';
 import { UP, DN, BUY, SELL, PJ, rot, camOf, drawBlock, glassBox, shadow, pill, inPoly, boxV, FACES, faceVis, rpoly } from './g3d.js';
 
 const NB = 2, GAP = 3.1;
@@ -104,6 +105,9 @@ const ringSVG = p => `<svg viewBox="0 0 36 36" aria-hidden="true"><circle class=
 export function makeCinema(host, opt) {
   host.innerHTML = '<canvas aria-label="The candle in 3D. Each piece is a wallet: click one to see who it is. Arrow keys step to the next candle."></canvas><div class="cv__ov"></div>';
   const cv = host.querySelector('canvas'), ov = host.querySelector('.cv__ov');
+  // the mark fills in the glass candle while its trades are read
+  const L = makeLoader(host, { size: 'sm', veil: false });
+  let ldI = -1;
   const v = { on: false, i: 0, res: null, G: null, u: 1, dy: 0, dp: 0, anim: null, sel: null, hov: null, hovNb: null, hits: [], W: 0, H: 0, slide: 0, drag: null, start: null };
   const phone = () => v.W < 640;
   v.isFollowed = a => !!opt.followed(a);
@@ -125,17 +129,23 @@ export function makeCinema(host, opt) {
   function build() {
     const res = v.res; if (!res) { ov.innerHTML = ''; return; }
     const n = opt.count(), stack = opt.stack();
-    const sideTxt = res.loading ? 'reading every trade…' : res.state === 'all' ? 'every trade held' : res.state === 'big' ? `newest trades + all over ${usd(res.bigTradeUsd)}` : 'no trades on record';
+    const wait = !!res.loading, bad = !wait && !!res.failed;
+    const sideTxt = wait ? 'reading every trade…' : bad ? 'did not load' : res.state === 'all' ? 'every trade held' : res.state === 'big' ? `newest trades + all over ${usd(res.bigTradeUsd)}` : 'no trades on record';
+    if (wait) { L.show('Reading every trade', { restart: ldI !== v.i, to: 94, rate: 0.022, note: 'A busy candle is read in pages of 300 trades.', after: 4500 }); ldI = v.i; }
+    else if (L.on) L.done();
     let h = `<div class="cv__tools"><button class="chip" data-v="back">← Chart</button>`
       + `<div class="seg" role="group" aria-label="Stack style"><button class="chip" data-v="plates" aria-pressed="${stack === 'plates'}">Plates</button><button class="chip" data-v="columns" aria-pressed="${stack === 'columns'}">Columns</button></div>`
-      + `<button class="chip chip--ic" data-v="out" aria-label="Zoom out">−</button><button class="chip chip--ic" data-v="in" aria-label="Zoom in">+</button><button class="chip cv__share" data-v="share" aria-label="Share this candle"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8v8.4M4.9 4.9 8 1.8l3.1 3.1M3.2 8.6v4.9h9.6V8.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Share</span></button></div>`
-      + `<div class="cv__ring" title="Traded volume ZUUM can show for this candle, against its volume on CoinGecko">${ringSVG(res.cov)}<span><b>${res.cov}%</b> <span class="ring__of">of its volume</span><br><span class="ring__more">${esc(sideTxt)}</span></span></div>`
+      + `<button class="chip chip--ic" data-v="out" aria-label="Zoom out">−</button><button class="chip chip--ic" data-v="in" aria-label="Zoom in">+</button><button class="chip cv__share" data-v="share" aria-label="Share this candle" ${wait || bad ? 'disabled' : ''}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8v8.4M4.9 4.9 8 1.8l3.1 3.1M3.2 8.6v4.9h9.6V8.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Share</span></button></div>`
+      + `<div class="cv__ring${wait ? ' cv__ring--wait' : ''}" title="Traded volume ZUUM can show for this candle, against its volume on CoinGecko">${ringSVG(wait ? 22 : bad ? 0 : res.cov)}<span><b>${wait || bad ? '—' : res.cov + '%'}</b> <span class="ring__of">of its volume</span><br><span class="ring__more">${esc(sideTxt)}</span></span></div>`
       + `<button class="varr varr--l" data-v="prev" aria-label="Earlier candle" ${v.i <= 0 ? 'disabled' : ''}>‹</button>`
       + `<button class="varr varr--r" data-v="next" aria-label="Later candle" ${v.i >= n - 1 ? 'disabled' : ''}>›</button>`;
     const tot = res.bv + res.sv;
-    h += `<div class="cv__hud"><p class="cv__when"><b>${esc(opt.sym())}</b> · ${esc(opt.tf().toUpperCase())} candle · ${esc(when(res))} · <span class="${res.up ? 'up' : 'dn'}">${pct(res.ch * 100)}</span> · ${res.n} trade${res.n === 1 ? '' : 's'}</p>`
-      + `<p class="cv__sub">${esc(res.loading ? 'Reading every trade in this candle from CoinGecko…' : finding(res))}</p>`
-      + (tot ? `<div class="cv__bar"><span class="up">${usd(res.bv)} · ${res.buys.length} bought</span><div class="pbar"><i class="b"></i><i class="s"></i></div><span class="dn">${res.sells.length} sold · ${usd(res.sv)}</span></div>` : '')
+    const count = wait ? '<span class="cv__live">reading trades</span>' : bad ? 'not loaded' : `${res.n} trade${res.n === 1 ? '' : 's'}`;
+    h += `<div class="cv__hud${wait ? ' cv__hud--wait' : ''}"><p class="cv__when"><b>${esc(opt.sym())}</b> · ${esc(opt.tf().toUpperCase())} candle · ${esc(when(res))} · <span class="${res.up ? 'up' : 'dn'}">${pct(res.ch * 100)}</span> · ${count}</p>`
+      + (wait ? `<p class="cv__sub cv__sub--wait">Reading every trade in this candle</p><div class="cv__track" aria-hidden="true"><i></i></div>`
+        : bad ? `<p class="cv__sub">This candle did not load.</p><p class="cv__why">${esc(res.failed)}</p><button class="chip cv__retry" data-v="retry">Try again</button>`
+        : `<p class="cv__sub">${esc(finding(res))}</p>`)
+      + (tot && !wait ? `<div class="cv__bar"><span class="up">${usd(res.bv)} · ${res.buys.length} bought</span><div class="pbar"><i class="b"></i><i class="s"></i></div><span class="dn">${res.sells.length} sold · ${usd(res.sv)}</span></div>` : '')
       + `<p class="cv__own">Trades and address names from CoinGecko. The finding and the other labels are ZUUM's own reading.</p></div>`;
     if (v.sel) h += popHTML(v.sel);
     ov.innerHTML = h;
@@ -223,15 +233,16 @@ export function makeCinema(host, opt) {
   };
   v.close = () => {
     if (!v.on) return;
+    L.hide();
     if (REDUCED) { v.on = false; opt.onExit(); return; }
     v.anim = { k: 'close', t0: performance.now() / 1000, d: 0.7, u0: v.u };
   };
   v.step = d => {
     const i = v.i + d, n = opt.count(); if (i < 0 || i >= n) return;
+    opt.prepare?.(i, d);  // its read starts first, so it shows as reading, never as empty
     const res = opt.at(i);
     if (!res) return;
     v.i = i; v.res = res; v.G = stackGeo(res, opt.stack()); v.sel = null; v.hov = null; v.hovNb = null; v.slide = d;
-    if (res.state === 'none' && !res.loading) toast('CoinGecko has no trades on record for this candle.');
     build(); opt.onStep(i); redraw();
   };
   /* the scene as it stands, without the hover, for the share card */
@@ -266,6 +277,7 @@ export function makeCinema(host, opt) {
     else if (a === 'prev' || a === 'next') v.step(a === 'prev' ? -1 : 1);
     else if (a === 'unsel') select(null);
     else if (a === 'share') opt.onShare?.();
+    else if (a === 'retry') opt.retry?.(v.i);
     else if (a === 'scan' && v.sel) opt.onScan(v.sel.a);
     else if (a === 'nick' && v.sel) opt.onNick?.(v.sel.a);
     else if (a === 'copy' && v.sel) navigator.clipboard?.writeText(v.sel.a).then(() => toast('Address copied.'), () => toast(v.sel.a));
