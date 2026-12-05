@@ -52,6 +52,68 @@ export function fieldFromPools(json) {
   return out;
 }
 
+/** CoinGecko's coin list with platforms into coin id -> Solana mint. Only the
+    coins that live on Solana are kept; SOL itself has no mint of its own. */
+export function solanaMints(json) {
+  const m = new Map();
+  for (const c of arr(json)) {
+    const a = c?.platforms?.solana;
+    if (typeof c?.id === 'string' && typeof a === 'string' && B58.test(a.trim())) m.set(c.id, a.trim());
+  }
+  return m;
+}
+
+/* A dollar stablecoin: a USD-named symbol at a dollar. Its candles hold no
+   story, so the Top list leaves it out (CoinGecko still lists it). */
+const isStable = c => /usd|dai|eur/i.test(String(c?.symbol || '')) && Math.abs((num(c?.current_price) ?? 0) - 1) < 0.03;
+
+/** The biggest Solana tokens, as CoinGecko ranks them by market cap
+    (/coins/markets on a category), with their mints. Quote tokens and
+    stablecoins are left out: a candle of USDC says nothing. */
+export function topFromMarkets(json, mints) {
+  const out = [], seen = new Set();
+  for (const c of arr(json)) {
+    const mint = mints.get(c?.id);
+    if (!mint || QUOTES.has(mint) || seen.has(mint) || isStable(c)) continue;
+    seen.add(mint);
+    out.push({
+      mint,
+      symbol: String(c.symbol || '').toUpperCase().slice(0, 24),
+      name: String(c.name || '').slice(0, 64),
+      price: num(c.current_price),
+      ch1: num(c.price_change_percentage_1h_in_currency),
+      ch24: num(c.price_change_percentage_24h_in_currency) ?? num(c.price_change_percentage_24h),
+      mcap: num(c.market_cap),
+      vol24: num(c.total_volume),
+      rank: num(c.market_cap_rank),
+      liq: null, buys: null, sells: null, buyers: null, sellers: null, pool: null, dex: null, created: null,
+      logo: typeof c.image === 'string' && /^https:\/\//.test(c.image) ? c.image : null,
+    });
+  }
+  return out;
+}
+
+/** On-chain facts for list items from a tokens/multi answer with top_pools:
+    liquidity, the top pool, its buyers and sellers. Keyed by mint. */
+export function chainFacts(json) {
+  const pools = new Map();
+  for (const p of arr(json?.included)) if (p?.type === 'pool') pools.set(p.id, p.attributes || {});
+  const m = new Map();
+  for (const t of arr(json?.data)) {
+    const a = t?.attributes || {};
+    if (!a.address) continue;
+    const pid = arr(t?.relationships?.top_pools?.data)[0]?.id, p = pools.get(pid) || {}, tx = p.transactions?.h24 || {};
+    m.set(a.address, {
+      liq: num(a.total_reserve_in_usd),
+      pool: p.address || addrOf(pid),
+      created: p.pool_created_at || null,
+      buys: num(tx.buys), sells: num(tx.sells), buyers: num(tx.buyers), sellers: num(tx.sellers),
+      logo: typeof a.image_url === 'string' && /^https:\/\//.test(a.image_url) ? a.image_url : null,
+    });
+  }
+  return m;
+}
+
 /** Logos from a tokens/multi answer, keyed by mint. */
 export function logosFromMulti(json) {
   const m = new Map();

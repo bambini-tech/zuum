@@ -171,9 +171,10 @@ const need = mint => { const t = BY_MINT.get(mint); if (!t) { const e = new Erro
 export const demoTokens = TOKENS.map(t => t.mint);
 export const demo = {
   async field(kind) {
-    let list = kind === 'gainers' ? TOKENS.slice() : TOKENS.filter(t => t.tags.includes(kind));
+    let list = kind === 'gainers' || kind === 'top' ? TOKENS.slice() : TOKENS.filter(t => t.tags.includes(kind));
     let items = list.map(item);
     if (kind === 'gainers') items = items.sort((a, b) => b.ch24 - a.ch24);
+    if (kind === 'top') items = items.sort((a, b) => b.mcap - a.mcap).map((x, k) => ({ ...x, rank: 40 + k * 7 }));
     return { kind, items, at: Date.now() };
   },
   async search(q) {

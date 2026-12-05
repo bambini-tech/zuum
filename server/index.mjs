@@ -108,7 +108,7 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
           return json(res, 200, { version: VERSION, demo: config.demo, credits: { left: budget.left, cap: budget.cap }, recording: recorder ? recorder.tokens.length : 0, candlePages: config.candlePages });
         case 'field': {
           const k = url.searchParams.get('k') || 'trending';
-          if (!['trending', 'new', 'tail', 'gainers'].includes(k)) return json(res, 400, { error: 'unknown list' });
+          if (!['trending', 'top', 'new', 'tail', 'gainers'].includes(k)) return json(res, 400, { error: 'unknown list' });
           return json(res, 200, { demo: config.demo, ...(await api.field(k)) }, 30);
         }
         case 'search': {
