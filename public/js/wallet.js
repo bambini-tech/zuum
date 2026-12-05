@@ -18,6 +18,7 @@ export function renderWallet(host, w, opt) {
   const holds = (w.holdings || []).filter(h => h.value > 0.5);
   const firstSeen = w.firstSeenDays != null ? `${w.firstSeenDays} d` : w.swaps?.length ? ago(w.swaps[w.swaps.length - 1].t).replace(' ago', '') : '–';
   host.innerHTML = `<div class="ws__h"><span class="addr" title="${esc(w.address)}">${esc(short(w.address))}</span>`
+    + `<button class="chip" data-w="follow" aria-pressed="${!!opt.followed?.()}">${opt.followed?.() ? '★ Following' : '☆ Follow'}</button>`
     + `<button class="chip" data-w="copy">Copy address</button><a class="chip" href="https://solscan.io/account/${encodeURIComponent(w.address)}" target="_blank" rel="noopener noreferrer">Solscan ↗</a>`
     + `<div class="tags">${tags.map(([t, k]) => `<span class="tag${k ? ' tag--k' : ''}">${esc(t)}</span>`).join('') || '<span class="tag">Wallet</span>'}</div></div>`
     + `<div class="kpis"><div><b>${usd(w.value)}</b><i>Holdings on Solana</i></div><div><b>${signedUsd(w.unrealized)}</b><i>Open PnL</i></div><div><b>${signedUsd(w.realized)}</b><i>Closed PnL</i></div>`
@@ -30,7 +31,8 @@ export function renderWallet(host, w, opt) {
 
   host.onclick = e => {
     const b = e.target.closest('[data-w],[data-mint]'); if (!b) return;
-    if (b.dataset.w === 'copy') navigator.clipboard?.writeText(w.address).then(() => toast('Address copied.'), () => toast(w.address));
+    if (b.dataset.w === 'follow' && opt.onFollow) { const on = opt.onFollow(); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '★ Following' : '☆ Follow'; }
+    else if (b.dataset.w === 'copy') navigator.clipboard?.writeText(w.address).then(() => toast('Address copied.'), () => toast(w.address));
     else if (b.dataset.mint) opt.onToken(b.dataset.mint);
   };
 

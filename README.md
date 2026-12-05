@@ -52,7 +52,10 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    - its realised PnL in the token, when CoinGecko lists it as a top trader;
    - how many candles it traded.
 
-   **Follow** puts a ring on every candle that wallet traded.
+   **Follow** keeps the wallet under **Wallets** on the home page, next to
+   the watchlist, with its label and last scanned value: one click scans it
+   again. Rings mark every candle a followed wallet traded, on every chart.
+   Follow works from a candle's wallet card and from the wallet scan.
 7. **Scan the wallet.** Holdings are stacked as plates with their logos,
    tinted by profit or loss, next to open and closed PnL, the share of closed tokens in profit,
    tokens traded, and the latest swaps. Click a holding to open its chart.

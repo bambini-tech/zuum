@@ -67,12 +67,21 @@ function side() {
     + (rm ? `<button class="row__x" data-unwatch="${esc(t.mint)}" aria-label="Remove ${esc(t.symbol)} from the watchlist">×</button>` : '<span></span>') + '</div>';
   $('#wcount').textContent = store.watch.length || '';
   $('#watch').innerHTML = store.watch.length ? store.watch.map(t => row(t, true)).join('') : '<p class="empty">Watch a token from its card and it waits here.</p>';
+  $('#fcount').textContent = store.wallets.length || '';
+  $('#wallets').innerHTML = store.wallets.length ? store.wallets.map(w => `<div class="row row--s row--w" data-wallet="${esc(w.a)}" role="button" tabindex="0" aria-label="Scan wallet ${esc(short(w.a))}">`
+    + `<span class="logo wmark" aria-hidden="true">${esc(w.a.slice(0, 2))}</span><span class="row__t"><span class="row__s mono">${esc(short(w.a))}</span><span class="row__n">${esc(w.label || 'Wallet')}</span></span>`
+    + `<span class="row__v">${w.value != null ? usd(w.value) : ''}</span><button class="row__x" data-unfollow="${esc(w.a)}" aria-label="Stop following ${esc(short(w.a))}">×</button></div>`).join('')
+    : '<p class="empty">Follow a wallet from a candle or its scan and it waits here. Rings mark its candles on every chart.</p>';
   $('#recent').innerHTML = store.recent.length ? store.recent.map(t => row(t, false)).join('') : '<p class="empty">Tokens you scan show up here.</p>';
   $('#clr').hidden = !store.recent.length;
 }
 $('#sidepane').addEventListener('click', e => {
   const x = e.target.closest('[data-unwatch]');
   if (x) { store.unwatch(x.dataset.unwatch); side(); return; }
+  const u = e.target.closest('[data-unfollow]');
+  if (u) { store.unfollow(u.dataset.unfollow); side(); followRings(); if (cinema.on) cinema.refollow(); return; }
+  const wr = e.target.closest('[data-wallet]');
+  if (wr) { openWallet(wr.dataset.wallet, null); return; }
   const r = e.target.closest('[data-mint]'); if (!r) return;
   const t = [...store.watch, ...store.recent].find(q => q.mint === r.dataset.mint);
   if (t) openToken(t);
@@ -234,8 +243,8 @@ const cinema = makeCinema(cview, {
   setStack: s => store.setStack(s),
   trader: a => (A.top.traders || []).find(x => x.a === a),
   reach: a => candlesOf(a, A.candles, TF[A.tf], A.tr?.trades || []).size,
-  following: () => store.follow,
-  onFollow: a => { store.setFollow(a); followRings(); toast(a ? `Following ${short(a)}: rings mark its candles on the chart.` : 'Stopped following.'); },
+  followed: a => store.followed(a),
+  onFollow: (a, label) => follow(a, { label }),
   onScan: a => openWallet(a, 'candle'),
   onStep: i => { chart.state.anchor = i; crumbs(); here(i); fillIn(i); },
   onShare: () => openShare(),
@@ -248,9 +257,18 @@ function resOf(i) {
   if (!A.memo.has(k)) A.memo.set(k, inside(c, TF[A.tf], A.tr.trades, d ? withCandle([], A.tr, d).meta : A.tr, A.top));
   return A.memo.get(k);
 }
+/* Follow: the wallet joins Wallets on the home page, and rings mark the
+   candles it traded on every chart. */
+function follow(a, info) {
+  const on = store.toggleFollow(a, info);
+  side(); followRings();
+  toast(on ? `Following ${short(a)}: it waits under Wallets on the home page, and rings mark its candles on every chart.` : `Stopped following ${short(a)}.`);
+  return on;
+}
 function followRings() {
-  const f = store.follow;
-  chart.setFollow(f && A.tr ? candlesOf(f, A.candles, TF[A.tf], A.tr.trades) : new Set());
+  const set = new Set();
+  if (A.tr) for (const w of store.wallets) for (const i of candlesOf(w.a, A.candles, TF[A.tf], A.tr.trades)) set.add(i);
+  chart.setFollow(set);
 }
 function countTrades() {
   const tfm = TF[A.tf], tr = A.tr?.trades || [], c = A.candles;
@@ -428,7 +446,13 @@ async function openWallet(addr, back, push = true) {
     const w = await API.wallet(addr);
     if (n !== A.load) return;
     const tr = (A.top.traders || []).findIndex(x => x.a === addr);
-    A.unWallet = renderWallet(wview, w, { here: A.tok?.mint, label: tr >= 0 && A.tok ? `Top trader #${tr + 1} of ${A.tok.symbol}` : null, onToken: mint => openHolding(mint, w) });
+    const label = tr >= 0 && A.tok ? `Top trader #${tr + 1} of ${A.tok.symbol}` : null;
+    store.noteWallet(addr, { value: w.value }); side();
+    A.unWallet = renderWallet(wview, w, {
+      here: A.tok?.mint, label, onToken: mint => openHolding(mint, w),
+      followed: () => store.followed(addr),
+      onFollow: () => { const on = follow(addr, { label, value: w.value }); if (cinema.on) cinema.refollow(); return on; },
+    });
   } catch (e) {
     if (n === A.load) wview.innerHTML = `<p class="wstate"><span>${esc(e.message)}</span></p>`;
   }

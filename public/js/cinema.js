@@ -59,7 +59,7 @@ function scene(g, C, G, v, ox, labels) {
   const hits = [];
   G.blocks.map(o => ({ o, d: rot(o.x + ox, o.y, o.z, C)[2] })).sort((a, b) => b.d - a.d).forEach(({ o }) => {
     const q = { ...o, x: o.x + ox };
-    const sel = v.sel === o.b || (!v.sel && v.follow && o.b.a === v.follow);
+    const sel = v.sel === o.b || (!v.sel && v.isFollowed(o.b.a));
     for (const pts of drawBlock(g, C, q, v.hov === o.b, sel)) hits.push({ b: o.b, pts });
   });
   glassBox(g, C, G.hw, G.hh, G.hd, true, ox);
@@ -104,8 +104,9 @@ const ringSVG = p => `<svg viewBox="0 0 36 36" aria-hidden="true"><circle class=
 export function makeCinema(host, opt) {
   host.innerHTML = '<canvas aria-label="The candle in 3D. Each piece is a wallet: click one to see who it is. Arrow keys step to the next candle."></canvas><div class="cv__ov"></div>';
   const cv = host.querySelector('canvas'), ov = host.querySelector('.cv__ov');
-  const v = { on: false, i: 0, res: null, G: null, u: 1, dy: 0, dp: 0, anim: null, sel: null, hov: null, hovNb: null, hits: [], W: 0, H: 0, slide: 0, drag: null, start: null, follow: null };
+  const v = { on: false, i: 0, res: null, G: null, u: 1, dy: 0, dp: 0, anim: null, sel: null, hov: null, hovNb: null, hits: [], W: 0, H: 0, slide: 0, drag: null, start: null };
   const phone = () => v.W < 640;
+  v.isFollowed = a => !!opt.followed(a);
 
   function cam(u) {
     const C = camOf(u, v.dy, v.dp);
@@ -143,14 +144,14 @@ export function makeCinema(host, opt) {
   function popHTML(b) {
     const res = v.res, sym = esc(opt.sym());
     if (b.others) return `<div class="pop" role="dialog" aria-label="Smaller wallets"><div class="pop__h"><span class="addr">${b.count} smaller wallets</span><button class="chip chip--x" data-v="unsel" aria-label="Close">✕</button></div><dl class="kv"><dt>${b.buy ? 'Bought' : 'Sold'} together</dt><dd>${usd(b.usd)}</dd><dt>Trades</dt><dd>${b.n}</dd></dl><p class="note">Grouped so the stack stays readable. Every one of them is in the candle's volume.</p></div>`;
-    const side = b.buy ? res.bv : res.sv, tr = opt.trader(b.a), following = opt.following() === b.a;
+    const side = b.buy ? res.bv : res.sv, tr = opt.trader(b.a), following = opt.followed(b.a);
     const span = b.first === b.last ? new Date(b.first).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : `${new Date(b.first).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })} – ${new Date(b.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
     return `<div class="pop" role="dialog" aria-label="Wallet"><div class="pop__h"><span class="addr" title="${esc(b.a)}">${esc(short(b.a))}</span><span><button class="chip" data-v="copy">Copy</button> <button class="chip chip--x" data-v="unsel" aria-label="Close">✕</button></span></div>`
       + `<div class="tags">${b.labels.length ? b.labels.map(l => `<span class="tag${l.key ? ' tag--k' : ''}">${esc(l.t)}</span>`).join('') : '<span class="tag">Wallet</span>'}</div>`
       + `<dl class="kv"><dt>${b.buy ? 'Bought' : 'Sold'} in this candle</dt><dd class="${b.buy ? 'up' : 'dn'}">${usd(b.usd)}</dd><dt>Share of the ${b.buy ? 'buying' : 'selling'}</dt><dd>${Math.round((b.usd / (side || 1)) * 100)}%</dd><dt>Trades</dt><dd>${b.n} · ${esc(span)}</dd>`
       + (tr ? `<dt>Realised PnL in ${sym}</dt><dd class="${tr.realized >= 0 ? 'up' : 'dn'}">${tr.realized >= 0 ? '+' : '-'}${usd(Math.abs(tr.realized))}</dd>` : '')
-      + `<dt>Candles traded, 24 h</dt><dd>${opt.reach(b.a)}</dd></dl>`
-      + `<div class="pop__b"><button class="btn" data-v="scan">Scan wallet</button><button class="btn btn--ghost" data-v="follow" aria-pressed="${following}">${following ? 'Following' : 'Follow'}</button></div></div>`;
+      + `<dt>Candles traded on this chart</dt><dd>${opt.reach(b.a)}</dd></dl>`
+      + `<div class="pop__b"><button class="btn" data-v="scan">Scan wallet</button><button class="btn btn--ghost" data-v="follow" aria-pressed="${following}">${following ? '★ Following' : '☆ Follow'}</button></div></div>`;
   }
 
   /* the row: the open candle between its neighbours */
@@ -216,7 +217,6 @@ export function makeCinema(host, opt) {
 
   v.open = (i, start) => {
     v.i = i; v.res = opt.at(i); v.G = stackGeo(v.res, opt.stack()); v.sel = null; v.hov = null; v.dy = 0; v.dp = 0; v.on = true; v.slide = 0; v.start = start || null;
-    v.follow = opt.following();
     v.u = REDUCED ? 1 : 0; v.anim = REDUCED ? null : { k: 'open', t0: performance.now() / 1000, d: start ? 1.15 : 0.75 };
     build(); redraw();
   };
@@ -238,7 +238,7 @@ export function makeCinema(host, opt) {
   /* the same candle with fresher contents (its full read arrived) */
   v.refresh = () => { if (!v.on) return; const res = opt.at(v.i); if (!res) return; v.res = res; v.G = stackGeo(res, opt.stack()); v.sel = null; build(); redraw(); };
   v.restack = () => { if (v.res) { v.G = stackGeo(v.res, opt.stack()); build(); redraw(); } };
-  v.refollow = () => { v.follow = opt.following(); build(); redraw(); };
+  v.refollow = () => { if (v.on) { build(); redraw(); } };
   v.zoom = du => { if (v.anim) return; v.u = Math.max(0.04, Math.min(1.4, v.u + du)); if (v.u <= 0.05) v.close(); else redraw(); };
 
   cv.addEventListener('pointerdown', e => { v.drag = { x: e.clientX, y: e.clientY, m: 0 }; cv.setPointerCapture(e.pointerId); });
@@ -267,7 +267,7 @@ export function makeCinema(host, opt) {
     else if (a === 'share') opt.onShare?.();
     else if (a === 'scan' && v.sel) opt.onScan(v.sel.a);
     else if (a === 'copy' && v.sel) navigator.clipboard?.writeText(v.sel.a).then(() => toast('Address copied.'), () => toast(v.sel.a));
-    else if (a === 'follow' && v.sel) { opt.onFollow(opt.following() === v.sel.a ? null : v.sel.a); v.refollow(); }
+    else if (a === 'follow' && v.sel) { opt.onFollow(v.sel.a, v.sel.labels?.find(l => l.key)?.t || null); v.refollow(); }
   });
   return v;
 }

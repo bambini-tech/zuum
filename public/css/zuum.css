@@ -216,8 +216,11 @@ body.win-open .fwhole { display: none; }
 .row__c { display: block; font: 11px var(--mono); }
 .row--s { grid-template-columns: 26px minmax(0, 1fr) auto 22px; min-height: 44px; gap: 9px; padding: 6px 8px; }
 .row--s .logo { width: 26px; height: 26px; }
+.wmark { font: 600 9.5px var(--mono); letter-spacing: -.02em; }
+.row__v { font: 500 11px var(--mono); color: var(--ink-2); white-space: nowrap; }
 .row__x { width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-3); font-size: 15px; line-height: 1; opacity: 0; transition: opacity .14s ease; }
 .row--s:hover .row__x, .row__x:focus-visible { opacity: 1; }
+@media (hover: none) { .row__x { opacity: .55; } }
 .row__x:hover { background: rgba(10, 10, 10, .06); color: var(--ink); }
 .empty { padding: 10px 12px; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
 .skel { height: 52px; margin: 2px 0; border-radius: 12px; background: linear-gradient(90deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .8), rgba(255, 255, 255, .3)); background-size: 200% 100%; animation: sk 1.2s linear infinite; }
@@ -424,6 +427,9 @@ body.tinted .win::before { opacity: 1; }
   .pane--l, .pane--r { top: auto; left: var(--gut); right: var(--gut); width: auto; bottom: calc(var(--foot) + 2px); height: 40vh; border-radius: 20px; }
   body.side .pane--l { display: none; }
   body.side .pane--r { display: flex; }
+  /* on a phone the side sheet scrolls as one list: every followed wallet in reach */
+  .pane--r { overflow: auto; }
+  .pane--r .rows--s { flex: none; overflow: visible; }
   .fcap { display: none; }
   .intro { --il: var(--gut); --ir: var(--gut); top: calc(var(--band) + 8px); }
   .intro__h { font-size: 15px; }
