@@ -38,11 +38,12 @@ const field = makeField($('#fcv'), {
 
 function rowHTML(t, sel) {
   return `<button class="row" data-mint="${esc(t.mint)}" aria-current="${sel === t.mint}">${logoHTML(t)}`
-    + `<span class="row__t"><span class="row__s">${esc(t.symbol)}</span><span class="row__n">${esc(t.name)}</span></span>`
+    + `<span class="row__t"><span class="row__s">${esc(t.symbol)}</span><span class="row__n">${t.rank ? `<span class="row__rk">#${t.rank}</span>` : ''}${esc(t.name)}</span></span>`
     + `<span class="row__v"><span class="row__p">$${price(t.price)}</span><span class="row__c ${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)}</span></span></button>`;
 }
+const LISTS = ['trending', 'top', 'new', 'tail', 'gainers'];
 async function loadList(k) {
-  A.list = k;
+  A.list = k; store.setList(k);
   $$('#lists .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.list === k)));
   $('#rows').innerHTML = '<div class="skel"></div>'.repeat(8);
   try {
@@ -615,6 +616,6 @@ function loop(ms) {
 }
 
 side();
-loadList('trending').then(() => route(false));
+loadList(LISTS.includes(store.list) ? store.list : 'trending').then(() => route(false));
 requestAnimationFrame(loop);
 if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema };

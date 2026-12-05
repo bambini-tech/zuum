@@ -32,6 +32,7 @@ export const store = {
   get wallets() { return S.wallets; },
   get stack() { return S.stack; },
   get tf() { return S.tf; },
+  get list() { return S.list; },
   watching: mint => S.watch.some(t => t.mint === mint),
   toggleWatch(t) {
     S.watch = this.watching(t.mint) ? S.watch.filter(x => x.mint !== t.mint) : [keep(t), ...S.watch].slice(0, 40);
@@ -64,4 +65,5 @@ export const store = {
   },
   setStack(s) { S.stack = s === 'columns' ? 'columns' : 'plates'; save(); },
   setTf(tf) { S.tf = tf; save(); },
+  setList(k) { S.list = k; save(); },
 };

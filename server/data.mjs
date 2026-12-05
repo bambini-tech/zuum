@@ -1,7 +1,7 @@
 /* ZUUM's endpoints, live: what each one asks CoinGecko, and for how long the
    answer is kept. A failed call (or a spent daily budget) falls back to the
    last good answer when there is one, marked `stale`. */
-import { fieldFromPools, logosFromMulti, tokenSummary, candles, tradesFrom, mergeTrades, topLists, walletSummary, B58 } from './parse.mjs';
+import { fieldFromPools, logosFromMulti, solanaMints, topFromMarkets, chainFacts, tokenSummary, candles, tradesFrom, mergeTrades, topLists, walletSummary, B58 } from './parse.mjs';
 
 const MIN = 60_000;
 const TF = { '1m': ['minute', 1, 0.5 * MIN], '5m': ['minute', 5, 1 * MIN], '15m': ['minute', 15, 2 * MIN], '1h': ['hour', 1, 1 * MIN], '4h': ['hour', 4, 5 * MIN], '1d': ['day', 1, 15 * MIN] };
@@ -42,8 +42,34 @@ export function makeLive({ get, cache, config, recorder }) {
     tx_count_min: 300, checks: 'good_gt_score', sort, include: 'base_token', page: 1,
   });
 
+  /* coin id -> Solana mint, from CoinGecko's coin list: one read a day */
+  const mintsOf = () => cached('cg:solana-mints', 24 * 60 * MIN, async () => ({ map: [...solanaMints(await get('/coins/list', { include_platform: true }))] }))
+    .then(d => new Map(d.map));
+
+  /* Top: CoinGecko's ranking of the Solana ecosystem by market cap, then one
+     tokens/multi read for the on-chain side (liquidity, top pool, buyers and
+     sellers) of the first 30, the ones the field draws. Kept ten minutes. */
+  async function top() {
+    return cached('field:top', 10 * MIN, async () => {
+      const [mk, mints] = await Promise.all([
+        get('/coins/markets', { vs_currency: 'usd', category: config.topCategory, order: 'market_cap_desc', per_page: 120, page: 1, price_change_percentage: '1h,24h' }),
+        mintsOf(),
+      ]);
+      const items = topFromMarkets(mk, mints).slice(0, 100);
+      const head = items.slice(0, 30).map(i => i.mint);
+      if (head.length) {
+        try {
+          const f = chainFacts(await get(`/onchain/networks/solana/tokens/multi/${head.join(',')}`, { include: 'top_pools' }));
+          for (const it of items) { const x = f.get(it.mint); if (x) Object.assign(it, { ...x, logo: it.logo || x.logo }); }
+        } catch { /* the ranking stands without the on-chain side */ }
+      }
+      return { kind: 'top', items, at: Date.now() };
+    });
+  }
+
   const api = {
     async field(kind) {
+      if (kind === 'top') return top();
       return cached('field:' + kind, 3 * MIN, async () => {
         let items;
         if (kind === 'trending') items = fieldFromPools(await get('/onchain/networks/solana/trending_pools', { include: 'base_token', page: 1 }));

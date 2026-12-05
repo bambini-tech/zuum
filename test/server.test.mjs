@@ -150,3 +150,32 @@ test('live mode: a wallet scan carries its holdings\x27 logos, from one tokens/m
   assert.equal(w.holdings[0].logo, 'https://coin-images.coingecko.com/m.png');
   assert.equal(seen.filter(p => p.includes('/tokens/multi/')).length, 1);
 });
+
+test('live mode: Top reads the ranking, the mints once, and the on-chain side in one call', async () => {
+  const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', seen = [];
+  const fake = async url => {
+    const u = new URL(String(url)); seen.push(u.pathname + u.search);
+    let body = { data: [] };
+    if (u.pathname.endsWith('/coins/markets')) body = [{ id: 'jupiter', symbol: 'jup', name: 'Jupiter', current_price: 0.5, market_cap: 1.5e9, market_cap_rank: 60 }];
+    if (u.pathname.endsWith('/coins/list')) body = [{ id: 'jupiter', platforms: { solana: JUP } }];
+    if (u.pathname.includes('/tokens/multi/')) body = { data: [{ attributes: { address: JUP, total_reserve_in_usd: '9000000' }, relationships: { top_pools: { data: [] } } }] };
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const live = createApp({ PORT: '0', COINGECKO_API_KEY: KEY, DATA_DIR: './data-test' }, { log: () => {}, fetchImpl: fake });
+  await new Promise(r => live.server.listen(0, r));
+  const u = `http://127.0.0.1:${live.server.address().port}/api/field?k=top`;
+  const d = await (await fetch(u)).json();
+  await fetch(u);
+  live.server.close();
+  assert.equal(d.items[0].mint, JUP);
+  assert.equal(d.items[0].liq, 9e6);
+  assert.equal(seen.filter(p => p.startsWith('/api/v3/coins/list')).length, 1);
+  assert.ok(seen.some(p => p.startsWith('/api/v3/coins/markets') && p.includes('category=solana-ecosystem') && p.includes('order=market_cap_desc')));
+  assert.equal(seen.filter(p => p.includes('/tokens/multi/')).length, 1);   // the second visit is served from the cache
+});
+
+test('demo: Top is ranked by market cap', async () => {
+  const d = await (await get('/api/field?k=top')).json();
+  assert.ok(d.items.length > 3);
+  for (let k = 1; k < d.items.length; k++) assert.ok(d.items[k - 1].mcap >= d.items[k].mcap);
+});

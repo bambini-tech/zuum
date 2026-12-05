@@ -23,6 +23,7 @@ export function loadConfig(env = process.env) {
     recordEvery: Math.max(60, num(env.RECORD_INTERVAL_S, 180)),
     candlePages: Math.max(1, Math.min(10, num(env.CANDLE_PAGES, 4))), // pages of 300 trades read for one opened candle
     candlePerMinute: num(env.CANDLE_PER_MINUTE, 40),  // opened candles per visitor per minute
+    topCategory: /^[a-z0-9-]{2,60}$/.test(String(env.TOP_CATEGORY || '')) ? env.TOP_CATEGORY : 'solana-ecosystem', // the Top list: CoinGecko's category, by market cap
     bigTradeUsd: num(env.BIG_TRADE_USD, 500),          // the second trades read: only trades above this
   };
 }

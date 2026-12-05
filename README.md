@@ -20,7 +20,9 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
 ## What you can do with it
 
 1. **Discover.** The home field shows Solana tokens from CoinGecko's Trending,
-   New, Long tail (pools that pass `good_gt_score`) and Gainers lists. A
+   Top (the 100 biggest Solana tokens by market cap, CoinGecko's own ranking
+   and rank numbers, stablecoins left out), New, Long tail (pools that pass
+   `good_gt_score`) and Gainers lists. A
    bubble's size is its liquidity. Its ring shows the last 24 hours of traders:
    mint for buyers, coral for sellers. Hover a bubble for the chart in
    miniature: the same candles, in the same timeframe, that Scan opens with.
@@ -92,8 +94,10 @@ spends from a daily credit budget.
 |---|---|
 | `/onchain/networks/solana/trending_pools`, `/new_pools` | The Trending and New lists and the field's bubbles, including the 24 h buyers and sellers behind each ring |
 | `/onchain/pools/megafilter` (`networks=solana`, `checks=good_gt_score`, liquidity, volume, age and activity floors) | The Long tail list. Gainers ranks the Trending and Long tail tokens by 24 h change. |
+| `/coins/markets` (`category=solana-ecosystem`, `order=market_cap_desc`) | The Top list: the biggest Solana tokens as CoinGecko ranks them, with their rank, price, market cap and 24 h change. Kept ten minutes. |
+| `/coins/list` (`include_platform=true`) | Each Top coin's Solana mint, so it opens like any other token. Read once a day. |
 | `/onchain/search/pools` | Search by name or symbol |
-| `/onchain/networks/solana/tokens/multi/{mints}` | Logos for a whole list in one call: the field, search, and a scanned wallet's holdings and swaps. A logo's two main colours tint the water and the window behind its chart. |
+| `/onchain/networks/solana/tokens/multi/{mints}` | Logos for a whole list in one call: the field, search, and a scanned wallet's holdings and swaps. For Top, with `include=top_pools`, the on-chain side of the first 30 in the same call: liquidity, top pool, buyers and sellers. A logo's two main colours tint the water and the window behind its chart. |
 | `/onchain/networks/solana/tokens/{mint}` (`include=top_pools`) | The token card and the window's header: price, 24 h change, liquidity, volume, market cap |
 | `/onchain/networks/solana/tokens/{mint}/info` | Safety facts: GT score, mint and freeze authority, top-10 holder share |
 | `/onchain/networks/solana/tokens/{mint}/ohlcv/{minute,hour,day}` | The candles: 1M, 5M, 15M (minute × 1, 5, 15), 1H, 4H and 1D, 200 each; also the hover card's and token card's chart in miniature |
@@ -165,6 +169,7 @@ never printed).
 | `RECORD_TOKENS`, `RECORD_INTERVAL_S` | Mints whose trades are recorded, and how often |
 | `DAILY_CREDIT_CAP`, `RATE_PER_MINUTE`, `WALLET_PER_MINUTE` | Spending guards: credits a day, requests per visitor a minute |
 | `BIG_TRADE_USD` | Size floor of the big-trades read |
+| `TOP_CATEGORY` | CoinGecko category the Top list ranks (default `solana-ecosystem`) |
 | `CANDLE_PAGES`, `CANDLE_PER_MINUTE` | Pages of 300 trades read for one candle (default 4), and candles opened per visitor a minute |
 | `TRUST_PROXY` | Behind a proxy (Railway): read the visitor's IP from it |
 

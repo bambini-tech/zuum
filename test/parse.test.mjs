@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fieldFromPools, logosFromMulti, tokenSummary, candles, tradeOf, mergeTrades, topLists, walletSummary, QUOTES } from '../server/parse.mjs';
+import { fieldFromPools, logosFromMulti, solanaMints, topFromMarkets, chainFacts, tokenSummary, candles, tradeOf, mergeTrades, topLists, walletSummary, QUOTES } from '../server/parse.mjs';
 
 const MINT = 'MoSS1111111111111111111111111111111111111aa';
 const POOL = 'PooL1111111111111111111111111111111111111aa';
@@ -110,4 +110,46 @@ test('authority: "no" is renounced, "yes" or an address is active', async () => 
   assert.equal(authority('7xKpAbcdefghijkLmnopqrstuvwxyz3fQa1234'), true);
   assert.equal(authority(null), null);
   assert.equal(authority(''), null);
+});
+
+test('Top: CoinGecko ranking with mints, no quotes, no stablecoins, nothing off Solana', () => {
+  const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
+  const mints = solanaMints([
+    { id: 'jupiter', platforms: { solana: JUP } },
+    { id: 'bonk', platforms: { solana: BONK, ethereum: '0xabc' } },
+    { id: 'usd-coin', platforms: { solana: USDC } },
+    { id: 'eth-only', platforms: { ethereum: '0xdef' } },
+    { id: 'odd', platforms: { solana: 'not an address' } },
+    { id: 'usds', platforms: { solana: 'USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA' } },
+  ]);
+  assert.deepEqual([...mints.keys()], ['jupiter', 'bonk', 'usd-coin', 'usds']);
+  const items = topFromMarkets([
+    { id: 'solana', symbol: 'sol', current_price: 140 },
+    { id: 'usd-coin', symbol: 'usdc', current_price: 1 },
+    { id: 'usds', symbol: 'usds', current_price: 0.999 },
+    { id: 'jupiter', symbol: 'jup', name: 'Jupiter', current_price: 0.5, market_cap: 1.5e9, total_volume: 4e7, market_cap_rank: 60, price_change_percentage_24h_in_currency: -2.5, image: 'https://coin-images.coingecko.com/j.png' },
+    { id: 'bonk', symbol: 'bonk', name: 'Bonk', current_price: 0.00002, market_cap: 1.4e9, price_change_percentage_24h: 3, image: 'javascript:alert(1)' },
+    { id: 'eth-only', symbol: 'x', current_price: 2 },
+  ], mints);
+  assert.deepEqual(items.map(i => i.symbol), ['JUP', 'BONK']);
+  assert.equal(items[0].mint, JUP);
+  assert.equal(items[0].mcap, 1.5e9);
+  assert.equal(items[0].ch24, -2.5);
+  assert.equal(items[0].rank, 60);
+  assert.equal(items[1].ch24, 3);
+  assert.equal(items[1].logo, null);   // only https logos
+  assert.equal(items[0].liq, null);    // never a made-up zero
+});
+
+test('Top: the on-chain side from one tokens/multi read', () => {
+  const f = chainFacts({
+    data: [{ attributes: { address: MINT, total_reserve_in_usd: '123456.7', image_url: 'https://assets.geckoterminal.com/a.png' }, relationships: { top_pools: { data: [{ id: 'solana_' + POOL, type: 'pool' }] } } }],
+    included: [{ id: 'solana_' + POOL, type: 'pool', attributes: { address: POOL, pool_created_at: '2025-01-02T00:00:00Z', transactions: { h24: { buys: 10, sells: 4, buyers: 7, sellers: 3 } } } }],
+  });
+  const x = f.get(MINT);
+  assert.equal(x.liq, 123456.7);
+  assert.equal(x.pool, POOL);
+  assert.equal(x.buyers, 7);
+  assert.equal(x.sells, 4);
+  assert.equal(chainFacts(null).size, 0);
 });

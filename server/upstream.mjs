@@ -11,6 +11,7 @@ const B58 = '[1-9A-HJ-NP-Za-km-z]{32,44}';
 export const ROUTES = [
   /^\/onchain\/networks\/solana\/(?:trending_pools|new_pools)$/,
   /^\/onchain\/pools\/megafilter$/,
+  /^\/coins\/(?:markets|list)$/,
   /^\/onchain\/search\/pools$/,
   new RegExp(`^/onchain/networks/solana/tokens/multi/${B58}(?:,${B58}){0,29}$`),
   new RegExp(`^/onchain/networks/solana/tokens/${B58}$`),
