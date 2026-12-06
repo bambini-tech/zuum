@@ -9,7 +9,7 @@ const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)'
 const PR = 74, PB = 28, PT = 34, OPEN_AT = 3.05, OPEN_PUSH = 150;
 
 export function makeChart(cv, opt) {
-  const S = { c: [], tf: 3_600_000, tfKey: '1h', cnt: 60, end: 0, anchor: null, acc: 0, hover: null, drag: null, boxes: [], W: 0, H: 0, rect: null, follow: new Set(), pts: new Map(), pinch: null };
+  const S = { c: [], tf: 3_600_000, tfKey: '1h', cnt: 60, end: 0, anchor: null, acc: 0, hover: null, drag: null, boxes: [], W: 0, H: 0, rect: null, follow: new Set(), pts: new Map(), pinch: null, ta: null };
 
   function draw() {
     const F = fit(cv); if (!F) return;
@@ -29,6 +29,8 @@ export function makeChart(cv, opt) {
       g.strokeStyle = 'rgba(10,10,10,.05)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy); g.lineTo(pw, yy); g.stroke();
       g.fillStyle = 'rgba(10,10,10,.42)'; g.fillText(price(p), pw + 10, yy);
     }
+    // the technical read's zones: entry at support, exit at resistance
+    if (S.ta?.ok && !S.ta.short.none) zones(g, S.ta.short, y, pw, yh);
     const halo = (i, strong) => {
       const d = c[i], X = x(i), p = Math.max(5, Math.min(10, bw * 0.25)), y0 = y(d[2]) - p, y1 = y(d[3]) + p;
       g.fillStyle = strong ? 'rgba(255,255,255,.82)' : 'rgba(255,255,255,.55)'; g.strokeStyle = strong ? 'rgba(10,10,10,.6)' : 'rgba(10,10,10,.16)'; g.lineWidth = strong ? 1.5 : 1;
@@ -50,6 +52,7 @@ export function makeChart(cv, opt) {
       S.boxes.push([i, X - bw / 2 - 6, y(d[2]) - 6, X + bw / 2 + 6, Math.max(y(d[3]) + 6, y(d[2]) + 18)]);
       if (i === S.anchor) S.rect = [X - bw / 2, top, bw, bh];
     }
+    zoneTags(g, pw);
     // last price
     const lp = c[n - 1][4], ly = y(lp);
     if (ly > PT && ly < PT + yh) {
@@ -77,10 +80,34 @@ export function makeChart(cv, opt) {
     }
   }
 
+  /* A zone is an ink wash between dashed edges, named at the left. One
+     that is off the screen leaves a pill at the edge it lies beyond. */
+  function zones(g, z, y, pw, yh) {
+    const top = PT, bot = PT + yh, out = [];
+    for (const [name, lo, hi] of [['ENTRY', z.entry[0], z.entry[1]], ['EXIT', z.exit[0], z.exit[1]]]) {
+      const y0 = y(hi), y1 = y(lo);
+      if (y1 < top) { out.push([name + ' ↑ ' + price(lo), top + 12]); continue; }
+      if (y0 > bot) { out.push([name + ' ↓ ' + price(hi), bot - 12]); continue; }
+      const a = Math.max(top, y0), b = Math.min(bot, y1);
+      g.fillStyle = name === 'ENTRY' ? 'rgba(10,10,10,.055)' : 'rgba(10,10,10,.035)'; g.fillRect(0, a, pw, Math.max(2, b - a));
+      g.strokeStyle = 'rgba(10,10,10,.32)'; g.lineWidth = 1; g.setLineDash(name === 'ENTRY' ? [5, 4] : [1.5, 3.5]);
+      for (const yy of [y0, y1]) if (yy >= top && yy <= bot) { g.beginPath(); g.moveTo(0, Math.round(yy) + 0.5); g.lineTo(pw, Math.round(yy) + 0.5); g.stroke(); }
+      g.setLineDash([]);
+      out.push([`${name} ${price(lo)} – ${price(hi)}`, Math.max(top + 12, Math.min(bot - 12, (a + b) / 2))]);
+    }
+    S.zoneTags = out;
+  }
+  function zoneTags(g, pw) {
+    // named at the left, clear of the newest candles (and of the read's card)
+    const x = Math.min(pw * 0.5, opt.tagX ? opt.tagX() : 12);
+    for (const [t, yy] of S.zoneTags || []) { g.globalAlpha = 0.94; pill(g, x, yy, t); g.globalAlpha = 1; }
+    S.zoneTags = null;
+  }
+
   function timeLabel(t, full) {
     const d = new Date(t);
     const day = d.toLocaleDateString([], { month: 'short', day: 'numeric' }), hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-    if (S.tfKey === '1d') return day;
+    if (S.tfKey === '1d' || (S.tfKey === '4h' && !full)) return day;
     if (full) return `${day} ${hm}`;
     return d.getHours() === 0 && d.getMinutes() === 0 ? day : hm;
   }
@@ -163,6 +190,7 @@ export function makeChart(cv, opt) {
       draw();
     },
     setFollow(set) { S.follow = set || new Set(); draw(); },
+    setTA(r) { S.ta = r || null; draw(); },
     anchorAt(i) {
       // back from Cinema: close in around the candle that was open
       S.anchor = i; S.acc = 0; S.cnt = 5; S.end = i + 0.5 + S.cnt / 2; draw();

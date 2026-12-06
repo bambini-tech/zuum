@@ -66,4 +66,9 @@ export const store = {
   setStack(s) { S.stack = s === 'columns' ? 'columns' : 'plates'; save(); },
   setTf(tf) { S.tf = tf; save(); },
   setList(k) { S.list = k; save(); },
+  /* the technical read: on or off, and its card open or folded (null: not chosen yet) */
+  get ta() { return S.ta !== false; },
+  setTa(on) { S.ta = !!on; save(); },
+  get taOpen() { return typeof S.taOpen === 'boolean' ? S.taOpen : null; },
+  setTaOpen(v) { S.taOpen = !!v; save(); },
 };

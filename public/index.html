@@ -34,10 +34,17 @@
   <section class="field" id="field" aria-label="Discovery field">
     <canvas id="fcv"></canvas>
     <div class="intro" id="intro">
+      <p class="intro__eye" id="eye"><i aria-hidden="true"></i><span>Live Solana market data from CoinGecko</span></p>
       <h1 class="intro__h">Zoom into any Solana candle and see who moved it.</h1>
       <ol class="intro__steps"><li><b>1</b>Pick a token</li><li><b>2</b>Anchor a candle</li><li><b>3</b>Scroll in: its wallets, inside</li></ol>
     </div>
-    <p class="fcap" id="fcap">Lit: the list you picked · size: liquidity · ring: buyers against sellers, 24 h · higher: up on the day</p>
+    <ul class="fcap" id="fcap" aria-label="How to read the field">
+      <li><i class="lg lg--lit" aria-hidden="true"></i>Lit: the list you picked</li>
+      <li><i class="lg lg--size" aria-hidden="true"></i>Size: liquidity</li>
+      <li><i class="lg lg--ring" aria-hidden="true"></i>Ring: buyers / sellers, 24 h</li>
+      <li><i class="lg lg--up" aria-hidden="true">↑</i>Higher: up on the day</li>
+      <li><i class="lg lg--hot" aria-hidden="true">HOT</i>Spotlight</li>
+    </ul>
     <button class="chip fwhole" id="fwhole" hidden>Whole field</button>
     <div class="tip" id="tip" hidden></div>
     <div class="vh" id="fbtns"></div>
@@ -56,7 +63,8 @@
     <div class="rows" id="rows" aria-live="polite"></div>
   </aside>
 
-  <aside class="pane pane--r" id="sidepane" aria-label="Watchlist, followed wallets and recent">
+  <aside class="pane pane--r" id="sidepane" aria-label="Pulse, watchlist, followed wallets and recent">
+    <section class="pulse" id="pulse" aria-label="Pulse of the list"></section>
     <div class="ph"><h2>Watchlist</h2><span class="cnt" id="wcount"></span></div>
     <div class="rows rows--s" id="watch"></div>
     <div class="ph ph--b"><h2>Wallets</h2><span class="cnt" id="fcount"></span></div>
@@ -75,6 +83,7 @@
         <div class="seg" id="tfs" role="group" aria-label="Timeframe">
           <button class="chip" data-tf="1m" aria-pressed="false">1M</button><button class="chip" data-tf="5m" aria-pressed="false">5M</button><button class="chip" data-tf="15m" aria-pressed="false">15M</button><button class="chip" data-tf="1h" aria-pressed="true">1H</button><button class="chip" data-tf="4h" aria-pressed="false">4H</button><button class="chip" data-tf="1d" aria-pressed="false">1D</button>
         </div>
+        <button class="chip chip--ta" id="tabtn" aria-pressed="true" title="Technical read: a score, entry and exit zones">TA</button>
         <button class="chip" id="zo" aria-label="Zoom out">−</button><button class="chip" id="zi" aria-label="Zoom in">+</button>
         <a class="chip" id="pop" target="_blank" rel="noopener">Pop out</a>
         <button class="chip" id="wstar" aria-pressed="false">★</button>
@@ -82,7 +91,7 @@
       </div>
     </header>
     <div class="wb">
-      <div class="chart" id="chart"><canvas id="ccv" aria-label="Price chart. Click a candle to anchor it, then scroll in to open it."></canvas><p class="hint" id="hint"></p><div class="cacts" id="cacts" hidden><button class="chip" id="busiest" title="Open the candle with the most traded volume ZUUM can show">Busiest candle</button><button class="btn cacts__open" id="openc" hidden>Open candle →</button></div><div class="wstate" id="cstate" hidden></div></div>
+      <div class="chart" id="chart"><canvas id="ccv" aria-label="Price chart. Click a candle to anchor it, then scroll in to open it."></canvas><p class="hint" id="hint"></p><div class="cacts" id="cacts" hidden><button class="chip" id="busiest" title="Open the candle with the most traded volume ZUUM can show">Busiest candle</button><button class="btn cacts__open" id="openc" hidden>Open candle →</button></div><div class="wstate" id="cstate" hidden></div><aside class="ta" id="ta" hidden aria-label="Technical read"></aside></div>
       <div class="cview" id="cview" hidden></div>
       <div class="wview" id="wview" hidden></div>
     </div>

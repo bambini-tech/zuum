@@ -178,9 +178,8 @@ export function makeField(cv, opt) {
 
   /* ---------- drawing ---------- */
   function glass(g, x, y, r, a, hot) {
-    // contact shadow, the body lit from the top left, rim and highlight
+    // the body lit from the top left, rim and highlight
     g.globalAlpha = a;
-    g.fillStyle = 'rgba(10,10,10,.07)'; g.beginPath(); g.ellipse(x + 2, y + r * 0.96, r * 0.74, r * 0.15, 0, 0, TAU); g.fill();
     const body = g.createRadialGradient(x - r * 0.34, y - r * 0.42, r * 0.06, x, y, r);
     body.addColorStop(0, 'rgba(255,255,255,.99)'); body.addColorStop(0.55, 'rgba(255,255,255,.9)'); body.addColorStop(0.88, 'rgba(240,244,246,.84)'); body.addColorStop(1, 'rgba(10,10,10,.09)');
     g.fillStyle = body; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
