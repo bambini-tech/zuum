@@ -13,6 +13,7 @@ import { makeCinema } from './cinema.js';
 import { renderWallet } from './wallet.js';
 import { shareCard } from './share.js';
 import { makeLoader, notice } from './loader.js';
+import { analyze } from './ta.js';
 import { inside, candlesOf, perCandle, withCandle } from '../lib/inside.js';
 import { candlePath, wantedCandle } from '../lib/link.js';
 
@@ -26,6 +27,8 @@ const A = {
 /* ---------- status, footer ---------- */
 API.status().then(s => {
   A.demo = !!s.demo; $('#demo').hidden = !A.demo;
+  if (A.demo) $('#eye span').textContent = 'Sample data: this server has no CoinGecko key';
+  $('#eye').classList.add('intro__eye--on');
   $('#ver').textContent = 'ZUUM v' + s.version;
 }).catch(() => {});
 
@@ -52,7 +55,41 @@ function remember(k, items) {
   A.lists[k] = items.map(t => t.mint);
   for (const t of items) A.pool.set(t.mint, { ...(A.pool.get(t.mint) || {}), ...t });
 }
-const paint = () => field.set([...A.pool.values()], (A.lists[A.list] || []).slice(0, A.list === 'top' ? 30 : 24));
+const paint = () => { field.set([...A.pool.values()], (A.lists[A.list] || []).slice(0, A.list === 'top' ? 30 : 24)); pulse(); };
+
+/* ---------- the pulse: the picked list, read as a whole ---------- */
+function pulse() {
+  const el = $('#pulse'), ts = (A.lists[A.list] || []).map(m => A.pool.get(m)).filter(Boolean);
+  if (!ts.length) { el.innerHTML = ''; return; }
+  const sum = k => ts.reduce((s, t) => s + (Number.isFinite(t[k]) ? t[k] : 0), 0);
+  const ch = ts.filter(t => Number.isFinite(t.ch24)), up = ch.filter(t => t.ch24 >= 0).length, dn = ch.length - up;
+  const buys = sum('buys'), sells = sum('sells'), flow = buys + sells ? buys / (buys + sells) : null;
+  const best = (f, ok = () => true) => ts.filter(ok).reduce((a, t) => (a == null || f(t) > f(a) ? t : a), null);
+  const mover = best(t => Math.abs(t.ch24 ?? 0), t => Number.isFinite(t.ch24));
+  const busy = best(t => (t.vol24 || 0) / Math.max(t.liq || 0, 2e4), t => t.vol24 > 0);
+  const young = best(t => -Date.parse(t.created), t => !!t.created && Number.isFinite(Date.parse(t.created)));
+  const split = (a, b, la, lb) => `<div class="pulse__bar" role="img" aria-label="${la}, ${lb}"><i class="pulse__a" data-w="${a / (a + b || 1)}"></i><i class="pulse__b"></i></div><div class="pulse__lg"><span>${la}</span><span>${lb}</span></div>`;
+  const lead = (t, k, v) => t ? `<button class="pulse__ld" data-mint="${esc(t.mint)}">${logoHTML(t)}<span class="pulse__lk">${k}</span><span class="pulse__ls">${esc(t.symbol)}</span><span class="pulse__lv">${v}</span></button>` : '';
+  el.innerHTML = `<div class="ph"><h2>Pulse · ${esc(LIST_NAME[A.list])}</h2><span class="cnt">${ts.length} tokens</span></div>`
+    + `<div class="pulse__body">`
+    + `<div class="pulse__fig"><div><b>${usd(sum('vol24'))}</b><i>Volume 24h</i></div><div><b>${usd(sum('liq'))}</b><i>Liquidity</i></div></div>`
+    + (ch.length ? `<p class="pulse__k">Up or down on the day</p>` + split(up, dn, `${up} up`, `${dn} down`) : '')
+    + (flow != null ? `<p class="pulse__k">Buys against sells, 24 h</p>` + split(buys, sells, `${Math.round(flow * 100)}% buys`, `${Math.round((1 - flow) * 100)}% sells`) : '')
+    + `<div class="pulse__lds">`
+    + lead(mover, 'Biggest move', `<span class="${mover?.ch24 >= 0 ? 'up' : 'dn'}">${pct(mover?.ch24)}</span>`)
+    + lead(busy, 'Most turnover', busy ? `${((busy.vol24 || 0) / Math.max(busy.liq || 0, 2e4)).toFixed(1)}× liq.` : '')
+    + lead(young, 'Youngest pool', young ? age(young.created) : '')
+    + `</div></div>`;
+  // bar widths through the CSSOM (the page allows no inline styles)
+  for (const i of el.querySelectorAll('.pulse__a')) i.style.flexGrow = String(Math.max(0.02, Math.min(0.98, +i.dataset.w)));
+  for (const i of el.querySelectorAll('.pulse__b')) i.style.flexGrow = String(1 - Math.max(0.02, Math.min(0.98, +i.previousElementSibling.dataset.w)));
+}
+$('#pulse').addEventListener('click', e => {
+  const b = e.target.closest('[data-mint]'); if (!b) return;
+  const t = A.pool.get(b.dataset.mint); if (t) peek(t, { row: b.getBoundingClientRect(), left: true });
+});
+$('#pulse').addEventListener('pointerover', e => { const b = e.target.closest('[data-mint]'); field.focus(b ? b.dataset.mint : null); });
+$('#pulse').addEventListener('pointerleave', () => field.focus(null));
 let others = false;
 function readOthers() {
   if (others) return; others = true;
@@ -166,6 +203,7 @@ async function peek(t, at) {
   pk.innerHTML = `<div class="pk__h">${logoHTML(t, 'lg')}<div><div class="pk__s">${esc(t.symbol)}</div><span class="pk__n">${esc(t.name)}</span></div><button class="chip chip--x" data-p="close" aria-label="Close">✕</button></div>`
     + `<div class="pk__p"><b>$${price(t.price)}</b><span class="${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)} 24h</span></div>`
     + `<canvas class="pk__mini" aria-label="${esc(A.tf.toUpperCase())} chart, newest candles"></canvas>`
+    + `<div class="pk__ta" data-f="ta"><span class="pk__tak">TA · ${esc(A.tf.toUpperCase())}</span><span class="pk__tav">Reading…</span></div>`
     + `<div class="facts"><div><b>${usd(t.mcap)}</b><i>Market cap</i></div><div><b>${usd(t.liq)}</b><i>Liquidity</i></div><div><b>${usd(t.vol24)}</b><i>Volume 24h</i></div>`
     + `<div><b data-f="age">${age(t.created)}</b><i>Age</i></div><div><b data-f="gt">…</b><i>GT score</i></div><div><b data-f="top10">…</b><i>Top 10 hold</i></div>`
     + `<div><b data-f="holders">…</b><i>Holders</i></div><div><b data-f="mint">…</b><i>Mint auth.</i></div><div><b data-f="freeze">…</b><i>Freeze auth.</i></div></div>`
@@ -187,13 +225,21 @@ async function peek(t, at) {
   }).catch(() => ['gt', 'top10', 'mint', 'freeze', 'holders'].forEach(k => { const el = pk.querySelector(`[data-f="${k}"]`); if (el) el.textContent = '–'; }));
   // the chart in miniature: the same candles Scan opens with
   const mc = pk.querySelector('.pk__mini');
-  API.ohlcv(mint, A.tf).then(d => { if (A.peek?.mint === mint && mc.isConnected && !drawMini(mc, d.candles, A.tf, 60)) mc.remove(); }).catch(() => mc.remove());
+  const tl = pk.querySelector('[data-f="ta"]');
+  API.ohlcv(mint, A.tf).then(d => {
+    if (A.peek?.mint !== mint) return;
+    if (mc.isConnected && !drawMini(mc, d.candles, A.tf, 60)) mc.remove();
+    const r = taOf(d.candles, t);
+    tl.querySelector('.pk__tav').innerHTML = !r.ok ? 'Too few candles for a read'
+      : `<b>${r.score}</b> ${esc(r.v)}` + (r.short.none ? ' · no short-term range' : ` · entry ${price(r.short.entry[0])}–${price(r.short.entry[1])}`);
+  }).catch(() => { mc.remove(); tl.remove(); });
 }
 function place(at) {
   if (innerWidth < 720) return; // the phone pins it above the sheet (CSS)
   const W = innerWidth, H = innerHeight, w = pk.offsetWidth || 340, h = pk.offsetHeight || 360;
   let x, y;
-  if (at?.row) { x = at.row.right + 16; y = at.row.top - 20; }
+  if (at?.row && at.left) { x = at.row.left - w - 16; y = at.row.top - 20; }
+  else if (at?.row) { x = at.row.right + 16; y = at.row.top - 20; }
   else if (at) { x = at.x + at.r + 18; y = at.y - h / 2; if (x + w > W - 300) x = at.x - at.r - 18 - w; }
   else { x = (W - w) / 2; y = (H - h) / 2; }
   pk.style.left = Math.max(16, Math.min(W - w - 16, x)) + 'px';
@@ -224,6 +270,8 @@ function chartState(title, text, retry) {
 $('.wb').addEventListener('click', e => { if (e.target.closest('[data-retry]') && A.retry) { const r = A.retry; A.retry = null; r(); } });
 const chart = makeChart($('#ccv'), {
   openable: i => openable(i),
+  // zone names sit right of the read's card when it stands beside the chart
+  tagX: () => { const b = $('#ta'); return b.hidden || b.offsetWidth > b.parentElement.offsetWidth / 2 ? 12 : b.offsetLeft + b.offsetWidth + 10; },
   trades: i => A.counts[i] || 0,
   notOpenable: () => toast('Nothing was traded in this candle.'),
   onAnchor: i => { setHint(); if (i != null) soon(i); },
@@ -395,11 +443,11 @@ async function openToken(t, push = true, want = null) {
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
   showWin(); trail(); tape(A.tok);
   $$('#tfs .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tf === A.tf)));
-  $('#tfs').hidden = false; $('#zi').hidden = false; $('#zo').hidden = false; $('#wstar').hidden = false;
+  $('#tfs').hidden = false; $('#zi').hidden = false; $('#zo').hidden = false; $('#wstar').hidden = false; $('#tabtn').hidden = false;
   $('#pop').hidden = false; $('#pop').href = '/t/' + t.mint;
   $('#wstar').setAttribute('aria-pressed', String(store.watching(t.mint)));
   chartEl.classList.remove('off'); cview.hidden = true; wview.hidden = true; cinema.on = false;
-  cstate.hidden = true; A.retry = null;
+  cstate.hidden = true; A.retry = null; A.ta = null; chart.setTA(null); $('#ta').hidden = true;
   const k = wait('Reading the chart', { note: 'CoinGecko is taking longer than usual.', after: 8000 });
   hint.hidden = true; acts.hidden = true;
   if (push) history.pushState({ t: t.mint }, '', '/t/' + t.mint);
@@ -413,7 +461,7 @@ async function openToken(t, push = true, want = null) {
     if (!A.candles.length) { unwait(k); chartState('No candles yet', 'CoinGecko has no price history for this token yet. A token this new shows up within minutes.'); return; }
     countTrades();
     cstate.hidden = true; hint.hidden = false; ready(k);
-    chart.set(A.candles, TF[A.tf], A.tf); followRings(); setHint();
+    chart.set(A.candles, TF[A.tf], A.tf); followRings(); setHint(); taRead();
     if (tr.error) toast('Trades did not load: the chart works, its candles cannot open yet.');
     const top = API.top(t.mint).then(tp => { if (n === A.load) { A.top = tp || {}; A.memo.clear(); } }).catch(() => {});
     if (want?.at != null) {
@@ -435,10 +483,76 @@ async function switchTf(tf) {
   try {
     const o = await API.ohlcv(A.tok.mint, tf);
     if (n !== A.load || tf !== A.tf) return;
-    A.candles = o.candles || []; countTrades(); chart.set(A.candles, TF[tf], tf); followRings(); setHint();
+    A.candles = o.candles || []; countTrades(); chart.set(A.candles, TF[tf], tf); followRings(); setHint(); taRead();
     cstate.hidden = true; ready(k);
   } catch (e) { if (n === A.load && tf === A.tf) { unwait(k); toast(`The ${tf.toUpperCase()} chart did not load: ${e.message}`); } }
 }
+/* ---------- the technical read ---------- */
+/* The token's 24 h buyers and sellers when ZUUM has them, else the trades it read. */
+function taOf(candles, t) {
+  let buys = t?.buys, sells = t?.sells;
+  if (!(buys + sells > 0) && A.tr?.trades?.length && A.tok?.mint === t?.mint) {
+    const since = Date.now() - 86_400_000, day = A.tr.trades.filter(x => x.t >= since);
+    buys = day.filter(x => x.buy).length; sells = day.length - buys;
+  }
+  const born = Date.parse(t?.created || ''), ageDays = Number.isFinite(born) ? (Date.now() - born) / 86_400_000 : null;
+  return analyze(candles, { buys, sells, ageDays });
+}
+function taRead() {
+  const box = $('#ta');
+  if (!A.tok || !A.candles.length) { A.ta = null; chart.setTA(null); box.hidden = true; return; }
+  const r = A.ta = taOf(A.candles, A.tok), on = store.ta;
+  $('#tabtn').setAttribute('aria-pressed', String(on));
+  box.hidden = !on;
+  if (on) taCard(box, r);
+  chart.setTA(on ? r : null);
+}
+function taCard(box, r) {
+  const open = store.taOpen ?? innerWidth >= 1000, tf = A.tf.toUpperCase();
+  if (!r.ok) {
+    box.innerHTML = `<div class="ta__head"><span class="ta__k">TA · ${tf}</span><span class="ta__v">No read</span></div><p class="ta__foot">${esc(r.why)} Pick a longer timeframe.</p>`;
+    box.classList.add('ta--open'); return;
+  }
+  const S = r.short, L = r.long, p = r.price, rg = (a, b) => `${price(a)} – ${price(b)}`;
+  const where = S.none ? '' : p < S.entry[0] ? `price is ${pct(((S.entry[0] - p) / p) * 100).slice(1)} under it` : p <= S.entry[1] ? 'price is in the zone' : `price is ${pct(((p - S.entry[1]) / S.entry[1]) * 100).slice(1)} above it`;
+  const mark = v => (v == null ? '' : v > 0.1 ? '<span class="ta__m ta__m--u" aria-label="bullish">▲</span>' : v < -0.1 ? '<span class="ta__m ta__m--d" aria-label="bearish">▼</span>' : '<span class="ta__m" aria-label="neutral">•</span>');
+  const R = r.read, bandAt = R.bands == null ? null : R.bands >= 0.8 ? 'near the upper band' : R.bands <= 0.2 ? 'near the lower band' : 'mid-band';
+  const sigs = [
+    ['RSI', R.rsi != null ? R.rsi.toFixed(0) + (R.rsi >= 70 ? ', overbought' : R.rsi <= 30 ? ', oversold' : '') : null, r.sig.rsi],
+    ['Stoch RSI', R.stoch != null ? R.stoch.toFixed(0) : null, r.sig.stoch],
+    ['MACD', R.macd, r.sig.macd],
+    ['Bollinger', bandAt, r.sig.bands],
+    ['Averages', R.ema ? R.ema + (R.cross ? ', ' + R.cross : '') : null, r.sig.ema],
+    ['Trend', R.trendL ? `${R.trendL.v}, ${R.trendL.why}` : null, r.sig.trendL],
+    ['Last 72', R.trendS ? `${R.trendS.v}, ${R.trendS.why}` : null, r.sig.trendS],
+    ['Volume', R.volume != null ? `${R.volume.toFixed(1)}× its recent pace` : null, r.sig.volume],
+    ['Buyers', R.flow != null ? `${Math.round(R.flow * 100)}% of 24 h trades` : null, r.sig.flow],
+    ['Pattern', R.pattern || null, r.sig.pattern],
+    ['Divergence', R.div ? `${R.div} RSI divergence` : null, r.sig.div],
+  ].filter(x => x[1]);
+  box.innerHTML = `<button class="ta__head" aria-expanded="${open}"><span class="ta__k">TA · ${tf}</span><b class="ta__score">${r.score}</b><span class="ta__v">${esc(r.v)}</span><span class="ta__chev" aria-hidden="true">▾</span></button>`
+    + `<div class="ta__meter" role="img" aria-label="Score ${r.score} of 100"><i></i></div>`
+    + `<div class="ta__body"><p class="ta__line">${esc(r.line)}</p>`
+    + `<dl class="ta__zones">`
+    + (S.none
+      ? `<div class="ta__z ta__z--none"><dt>Short term</dt><dd>No trade</dd><small>The last 72 candles move in a ${S.band.toFixed(1)}% band: too narrow to hold one.</small></div>`
+      : `<div class="ta__z"><dt>Entry</dt><dd>${rg(S.entry[0], S.entry[1])}</dd><small>${where}</small></div>`
+      + `<div class="ta__z"><dt>Exit</dt><dd>${rg(S.exit[0], S.exit[1])}</dd><small>+${S.upside.toFixed(1)}% from the entry · reward/risk ${S.rr.toFixed(1)}</small></div>`
+      + `<div class="ta__z"><dt>Invalidation</dt><dd>${price(S.stop)}</dd><small>a close under it ends the setup</small></div>`)
+    + `<div class="ta__z"><dt>Long entry</dt><dd>${rg(L.entry[0], L.entry[1])}</dd><small>the deepest support on this chart</small></div>`
+    + `<div class="ta__z"><dt>Long target</dt><dd>${rg(L.exit[0], L.exit[1])}</dd><small>${L.discovery ? 'nothing overhead: past the chart high' : 'levels where price turned before'}</small></div>`
+    + `</dl><ul class="ta__sig">${sigs.map(([k, v, s]) => `<li>${mark(s)}<span class="ta__sk">${k}</span><span class="ta__sv">${esc(v)}</span></li>`).join('')}</ul>`
+    + `<p class="ta__foot">Read by ZUUM from the ${r.bars} ${tf} candles on this chart${r.limited ? ' (few: a rough read)' : ''}. A read, not advice.</p></div>`;
+  box.classList.toggle('ta--open', open);
+  box.querySelector('.ta__meter i').style.width = r.score + '%';
+}
+$('#ta').addEventListener('click', e => {
+  const h = e.target.closest('.ta__head'); if (!h || h.tagName !== 'BUTTON') return;
+  const open = !$('#ta').classList.contains('ta--open'); store.setTaOpen(open);
+  $('#ta').classList.toggle('ta--open', open); h.setAttribute('aria-expanded', String(open));
+});
+$('#tabtn').addEventListener('click', () => { store.setTa(!store.ta); taRead(); toast(store.ta ? 'Technical read on: score, entry and exit zones.' : 'Technical read off.'); });
+
 $('#tfs').addEventListener('click', e => { const b = e.target.closest('[data-tf]'); if (b) switchTf(b.dataset.tf); });
 $('#zi').addEventListener('click', () => { if (A.view === 'candle') cinema.zoom(0.3); else chart.zoom(-1); });
 $('#zo').addEventListener('click', () => { if (A.view === 'candle') cinema.zoom(-0.3); else chart.zoom(1); });
@@ -506,7 +620,7 @@ function closeWin() {
   water.tint(null); document.title = 'ZUUM by DigitalDon';
   if (location.pathname !== '/') history.pushState({}, '', '/');
 }
-function tbar(on) { for (const s of ['#tfs', '#zi', '#zo', '#wstar', '#pop']) $(s).hidden = !on || !A.tok; }
+function tbar(on) { for (const s of ['#tfs', '#zi', '#zo', '#wstar', '#pop', '#tabtn']) $(s).hidden = !on || !A.tok; }
 
 /* ---------- the wallet scan ---------- */
 async function openWallet(addr, back, push = true) {

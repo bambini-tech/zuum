@@ -39,12 +39,33 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    - Scroll or pinch to zoom into the field (the faint ones show their
      names and the day's change as you come closer), drag to move around
      it. Search by name, symbol or mint, or paste a wallet address.
-2. **Check the token.** Its card shows the price, the chart in miniature,
+   - **Pulse** reads the picked list as a whole: its 24 h volume and
+     liquidity, how many tokens are up or down on the day, buys against
+     sells, and its biggest move, most turnover and youngest pool.
+2. **Check the token.** Its card shows the price, the chart in miniature, its technical read in one line,
    market cap, liquidity, volume, age, holders, GT score, the share held by the top 10 holders, and whether the
    mint and freeze authorities are still active.
 3. **Scan.** The chart opens in a glass window. It works like any chart:
    scroll to zoom, drag to pan, pinch on a phone, 1M / 5M / 15M / 1H / 4H /
    1D. The window takes on the token's colours, read from its logo.
+   **The technical read** (TA, on by default) sits beside the chart:
+   - a score from 0 to 100 and its verdict, weighted from eleven signals
+     (RSI, Stoch RSI, MACD, Bollinger bands, EMA 20/50/200 and their
+     crosses, the long and short trend, volume pace, 24 h buyers against
+     sellers, chart patterns, RSI divergence). A young token is read more
+     from its flow, an old one more from its chart;
+   - an **entry zone** at the nearest support and an **exit zone** at the
+     nearest resistance of the last 72 candles, drawn on the chart, with the
+     upside, reward against risk and the price that invalidates the setup.
+     Where the range is under 3 %, it says there is no short-term trade
+     rather than invent one;
+   - a **long-term** entry at the deepest support and targets at the levels
+     where price turned before (past the chart high when nothing is
+     overhead).
+
+   ZUUM's own engine (`public/js/ta.js`), written for ZUUM from scratch and
+   tested in `test/ta.test.mjs`. It reads the candles already on screen,
+   so it costs no extra CoinGecko call. A read, not advice.
 4. **Anchor a candle and scroll in.** A click picks one candle, its body and
    wicks only. Scrolling in then closes in on that candle, and past the last
    step it opens. In a hurry: double-click a candle, press Enter, tap **Open
@@ -111,7 +132,7 @@ spends from a daily credit budget.
 | `/onchain/networks/solana/tokens/multi/{mints}` | Logos for a whole list in one call: the field, search, and a scanned wallet's holdings and swaps. For Top, with `include=top_pools`, the on-chain side of the first 30 in the same call: liquidity, top pool, buyers and sellers. A logo's two main colours tint the water and the window behind its chart. |
 | `/onchain/networks/solana/tokens/{mint}` (`include=top_pools`) | The token card and the window's header: price, 24 h change, liquidity, volume, market cap |
 | `/onchain/networks/solana/tokens/{mint}/info` | Safety facts: GT score, mint and freeze authority, top-10 holder share |
-| `/onchain/networks/solana/tokens/{mint}/ohlcv/{minute,hour,day}` | The candles: 1M, 5M, 15M (minute × 1, 5, 15), 1H, 4H and 1D, 200 each; also the hover card's and token card's chart in miniature |
+| `/onchain/networks/solana/tokens/{mint}/ohlcv/{minute,hour,day}` | The candles: 1M, 5M, 15M (minute × 1, 5, 15), 1H, 4H and 1D, 200 each; also the hover card's and token card's chart in miniature, and the technical read (worked out in the page from these same candles) |
 | `/onchain/networks/solana/tokens/{mint}/trades/range` (`from`, `to`, `cursor`, `per_page=300`) | **Everything inside one candle.** When a candle is anchored, ZUUM reads every trade between its open and its close, page after page with CoinGecko's cursor. A candle busier than that keeps its newest pages plus every trade over $500 (`trade_volume_in_usd_greater_than`). Closed candles never change, so a read is kept for six hours. |
 | `/onchain/networks/solana/pools/{pool}/trades/range` | Fallback for the above, on the token's top pool |
 | `/onchain/networks/solana/tokens/{mint}/trades` | The token's newest trades, and every trade over $500, read with the chart: the dots under the chart's candles, Follow, and the busiest candle |
@@ -217,8 +238,8 @@ reporting).
 
 ```
 server/     node:http server: API routes, CoinGecko allowlist, cache, limits, recorder, link previews, demo data
-public/     the app: index.html, css/, js/ (field, chart, cinema, wallet, share, water), lib/ (inside.js, link.js)
-test/       node --test: parsing, limits, server, the candle reading, the page
+public/     the app: index.html, css/, js/ (field, chart, ta, cinema, wallet, share, water), lib/ (inside.js, link.js)
+test/       node --test: parsing, limits, server, the candle reading, the technical read, the page
 scripts/    probe (live API check), scan-secrets
 ```
 
