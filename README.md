@@ -19,15 +19,26 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
 
 ## What you can do with it
 
-1. **Discover.** The home field shows Solana tokens from CoinGecko's Trending,
-   Top (the 100 biggest Solana tokens by market cap, CoinGecko's own ranking
-   and rank numbers, stablecoins left out), New, Long tail (pools that pass
-   `good_gt_score`) and Gainers lists. A
-   bubble's size is its liquidity. Its ring shows the last 24 hours of traders:
-   mint for buyers, coral for sellers. Hover a bubble for the chart in
-   miniature: the same candles, in the same timeframe, that Scan opens with.
-   Scroll or pinch to zoom into the field, drag to move around it. Search by
-   name, symbol or mint, or paste a wallet address.
+1. **Discover.** The home is one organic field of every token ZUUM reads
+   from CoinGecko's Trending, Top (the 100 biggest Solana tokens by market
+   cap, CoinGecko's own ranking and rank numbers, stablecoins left out), New,
+   Long tail (pools that pass `good_gt_score`) and Gainers lists. The list
+   you pick is lit as glass bubbles; everything else floats faint around
+   it, so picking another list lights another part of the same field.
+   - A bubble's size is its liquidity. Its ring shows the last 24 hours of
+     traders: mint for buyers, coral for sellers.
+   - Height is the day: risers float up, fallers sink. The field drifts
+     slowly.
+   - The ones that stand out are in the spotlight, with a halo and a tag:
+     **HOT** for the lit tokens whose 24 h volume turned over their
+     liquidity the most, **NEW** for the youngest pools. The hover card
+     says why.
+   - Hover a bubble for the chart in miniature: the same candles, in the
+     same timeframe, that Scan opens with. Pointing at a row of the list
+     lights its bubble.
+   - Scroll or pinch to zoom into the field (the faint ones show their
+     names and the day's change as you come closer), drag to move around
+     it. Search by name, symbol or mint, or paste a wallet address.
 2. **Check the token.** Its card shows the price, the chart in miniature,
    market cap, liquidity, volume, age, holders, GT score, the share held by the top 10 holders, and whether the
    mint and freeze authorities are still active.

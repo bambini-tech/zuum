@@ -70,7 +70,8 @@ export function makeLive({ get, cache, config, recorder }) {
   const api = {
     async field(kind) {
       if (kind === 'top') return top();
-      return cached('field:' + kind, 3 * MIN, async () => {
+      // five minutes: the field reads every list at once, so each one is kept a little longer
+      return cached('field:' + kind, 5 * MIN, async () => {
         let items;
         if (kind === 'trending') items = fieldFromPools(await get('/onchain/networks/solana/trending_pools', { include: 'base_token', page: 1 }));
         else if (kind === 'new') items = fieldFromPools(await get('/onchain/networks/solana/new_pools', { include: 'base_token', page: 1 }));
