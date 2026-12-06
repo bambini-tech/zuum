@@ -32,6 +32,8 @@ API.status().then(s => {
 /* ---------- the field and the list ---------- */
 const field = makeField($('#fcv'), {
   onPick: (t, at) => peek(t, at),
+  onHover: m => $$('#rows .row').forEach(r => r.classList.toggle('row--hot', r.dataset.mint === m)),
+  listOf: m => { const k = LISTS.find(k => (A.lists[k] || []).includes(m)); return k ? `On ${LIST_NAME[k]} · pick that list to light it` : 'Read by ZUUM'; },
   // the hover card's chart: the chart window's own read, in its timeframe
   mini: (t, cv) => API.ohlcv(t.mint, A.tf).then(d => { if (cv.isConnected && !drawMini(cv, d.candles, A.tf, 40)) cv.remove(); }).catch(() => cv.remove()),
 });
@@ -42,6 +44,21 @@ function rowHTML(t, sel) {
     + `<span class="row__v"><span class="row__p">$${price(t.price)}</span><span class="row__c ${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)}</span></span></button>`;
 }
 const LISTS = ['trending', 'top', 'new', 'tail', 'gainers'];
+const LIST_NAME = { trending: 'Trending', top: 'Top', new: 'New', tail: 'Long tail', gainers: 'Gainers' };
+/* Every list read so far, as one pool: the field draws all of it, the list
+   picked lit and the rest faint around it. */
+A.pool = new Map(); A.lists = {};
+function remember(k, items) {
+  A.lists[k] = items.map(t => t.mint);
+  for (const t of items) A.pool.set(t.mint, { ...(A.pool.get(t.mint) || {}), ...t });
+}
+const paint = () => field.set([...A.pool.values()], (A.lists[A.list] || []).slice(0, A.list === 'top' ? 30 : 24));
+let others = false;
+function readOthers() {
+  if (others) return; others = true;
+  // the rest of the field, one list after another, so the lit one comes first
+  LISTS.filter(k => k !== A.list).reduce((p, k) => p.then(() => API.field(k).then(d => { remember(k, d.items || []); paint(); }).catch(() => {})), Promise.resolve());
+}
 async function loadList(k) {
   A.list = k; store.setList(k);
   $$('#lists .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.list === k)));
@@ -51,13 +68,15 @@ async function loadList(k) {
     if (A.list !== k) return;
     A.items = d.items || [];
     $('#rows').innerHTML = A.items.length ? A.items.map(t => rowHTML(t, A.peek?.mint)).join('') : '<p class="empty">Nothing on this list right now.</p>';
-    field.set(A.items);
+    remember(k, A.items); paint(); readOthers();
     if (d.stale) toast('CoinGecko is slow to answer: showing the last list ZUUM read.');
   } catch (e) {
     $('#rows').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
   }
 }
 $('#lists').addEventListener('click', e => { const b = e.target.closest('[data-list]'); if (b) loadList(b.dataset.list); });
+$('#rows').addEventListener('pointerover', e => { const b = e.target.closest('[data-mint]'); field.focus(b ? b.dataset.mint : null); });
+$('#rows').addEventListener('pointerleave', () => field.focus(null));
 $('#rows').addEventListener('click', e => {
   const b = e.target.closest('[data-mint]'); if (!b) return;
   const t = A.items.find(x => x.mint === b.dataset.mint); if (!t) return;
@@ -618,4 +637,4 @@ function loop(ms) {
 side();
 loadList(LISTS.includes(store.list) ? store.list : 'trending').then(() => route(false));
 requestAnimationFrame(loop);
-if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema };
+if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema, field };

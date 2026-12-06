@@ -23,7 +23,25 @@ const TOKENS = [
   ['TERN', 'Tern Protocol', 3.05, 1.2e7, ['trending', 'tail'], 90, 17],
   ['BRINE', 'Brine', 0.0517, 9.0e4, ['tail'], 58, 52],
   ['KITE', 'Kite', 0.7731, 1.6e6, ['trending', 'tail'], 82, 24],
-].map(([symbol, name, price, liq, tags, gt, top10], k) => ({ symbol, name, price, liq, tags, gt, top10, seed: 101 + k * 37, mint: addr(rng(9000 + k * 131)) }));
+].concat(extras()).map(([symbol, name, price, liq, tags, gt, top10], k) => ({ symbol, name, price, liq, tags, gt, top10, seed: 101 + k * 37, mint: addr(rng(9000 + k * 131)) }));
+
+/* The rest of a field: fictional tokens made from syllables, so the demo's
+   field is as full as a live one (the live field holds a hundred or more). */
+function extras() {
+  const r = rng(777), A = ['Ash', 'Bay', 'Cor', 'Dune', 'Fen', 'Glo', 'Hal', 'Iri', 'Jun', 'Lum', 'Mar', 'Nim', 'Orr', 'Pin', 'Riv', 'Sol', 'Tid', 'Umb', 'Vel', 'Wis', 'Yar', 'Zep'];
+  const B = ['a', 'en', 'ix', 'o', 'ra', 'el', 'is', 'um', 'ar', 'yn'], C = ['', ' Labs', ' Protocol', ' AI', ' DAO', ' Finance', ' Network'];
+  const out = [], seen = new Set(['MOSS', 'KELP', 'HERON', 'PYLN', 'DRFT', 'SABL', 'QUIL', 'EMBR', 'GULL', 'TERN', 'BRINE', 'KITE']);
+  while (out.length < 72) {
+    const w = A[Math.floor(r() * A.length)] + B[Math.floor(r() * B.length)], sym = w.toUpperCase().slice(0, 5);
+    if (seen.has(sym)) continue; seen.add(sym);
+    const liq = Math.round(10 ** (4.4 + r() * 3.4)), tags = [];
+    if (r() < 0.42) tags.push('tail');
+    if (r() < 0.2) tags.push('new');
+    if (r() < 0.16) tags.push('trending');
+    out.push([sym, w + C[Math.floor(r() * C.length)], +(10 ** (-4 + r() * 5)).toPrecision(4), liq, tags, Math.round(50 + r() * 45), Math.round(10 + r() * 50)]);
+  }
+  return out;
+}
 const BY_MINT = new Map(TOKENS.map(t => [t.mint, t]));
 
 /* 400 wallets shared by every token, so one wallet trades several of them. */
@@ -139,7 +157,7 @@ function item(t) {
     mint: t.mint, symbol: t.symbol, name: t.name, price: last, ch1: (last / hr - 1) * 100, ch24: (last / day - 1) * 100,
     liq: t.liq, vol24: h.slice(-24).reduce((a, x) => a + x[5], 0), mcap: t.liq * 6.5,
     buys: tr.filter(x => x.buy).length, sells: tr.filter(x => !x.buy).length, buyers, sellers,
-    pool: t.mint.slice(0, 40) + 'pool', dex: 'demo', created: new Date(nowHour() - (20 + (t.seed % 37) * 9) * 86_400_000 - (t.seed % 19) * HOUR).toISOString(), logo: null,
+    pool: t.mint.slice(0, 40) + 'pool', dex: 'demo', created: new Date(nowHour() - (t.tags.includes('new') ? 6 + (t.seed % 50) : (20 + (t.seed % 37) * 9) * 24) * HOUR - (t.seed % 19) * HOUR).toISOString(), logo: null,
   };
 }
 

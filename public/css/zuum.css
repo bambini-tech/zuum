@@ -185,6 +185,8 @@ body.win-open .fwhole { display: none; }
 .tip p { margin: 6px 0 0; color: var(--ink-2); }
 .tip .pr { font: 12px var(--mono); margin-top: 2px; }
 .tip__mini { display: block; width: 100%; height: 66px; margin-top: 9px; }
+.tip .tip__why { margin-top: 8px; padding: 6px 9px; border-radius: 10px; background: rgba(10, 10, 10, .05); color: var(--ink); font-size: 11.5px; line-height: 1.4; }
+.tip .tip__on { font: 500 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
 .pbar { display: flex; height: 4px; border-radius: 2px; overflow: hidden; margin-top: 8px; background: var(--ink-4); }
 .pbar i { display: block; height: 100%; }
 .pbar .b { background: var(--up); }
@@ -207,7 +209,7 @@ body.win-open .fwhole { display: none; }
   display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 52px;
   padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; text-align: left; transition: background-color .14s ease;
 }
-.row:hover { background: rgba(255, 255, 255, .7); }
+.row:hover, .row.row--hot { background: rgba(255, 255, 255, .7); }
 .row[aria-current="true"] { background: #fff; box-shadow: 0 0 0 1px var(--glass-rim); }
 .row__t { min-width: 0; }
 .row__s { display: block; font-weight: 650; font-size: 13.5px; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
