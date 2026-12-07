@@ -12,6 +12,7 @@ export const TFMS = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1h': 60 * MIN,
 const iso = ms => new Date(ms).toISOString().slice(0, 16);
 
 export function makeLive({ get, cache, config, recorder }) {
+  let building = null;   // the city build in progress: { step, n, of }
   async function cached(key, ttl, fn) {
     try {
       return await cache.wrap(key, ttl, fn);
@@ -211,15 +212,20 @@ export function makeLive({ get, cache, config, recorder }) {
       const fresh = cache.get('city');
       if (fresh) return fresh;
       const job = cache.wrap('city', 30 * MIN, () => buildCity({
+        step: (s, n, of) => { building = { step: s, n, of }; },
         lists: () => Promise.all(['trending', 'tail'].map(k => api.field(k).catch(() => ({ kind: k, items: [] })))),
         ohlcv: mint => api.ohlcv(mint, '1h'),
         candle: (mint, t0) => api.candle(mint, '1h', t0),
         top: mint => api.top(mint),
-      }).then(c => { if (!c.towers.length) throw new Error('no candles to build from'); return c; }));
+      }).then(c => { if (!c.towers.length) throw new Error('no candles to build from'); return c; })
+        .finally(() => { building = null; }));
       const old = cache.stale('city');
       if (old !== undefined) { job.catch(() => {}); return old; }
       return job;
     },
+
+    /* where a city build is right now, for the page's loader: null when none runs */
+    cityProgress() { return building ? { building: true, ...building } : { building: false }; },
 
     async wallet(addr) {
       return cached('wallet:' + addr, 5 * MIN, async () => {

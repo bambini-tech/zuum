@@ -39,6 +39,9 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    - Click a tower and the token card opens, with one more button on top:
      **Zuum into the candle** opens the chart straight into that candle in
      3D. **Open chart** opens the chart as before.
+   - While a build runs, the DigitalDon mark fills in the middle and says
+     which step the server is on (the pools, the hourly candles, the trades
+     of the biggest candles), with the real progress.
    - The line under the city says what it was built from (pools, charts,
      trades read). Click it for the CoinGecko endpoints behind each step.
    - **Skyline / Field** at the top right switches to the bubble field

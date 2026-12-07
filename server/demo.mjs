@@ -222,6 +222,7 @@ export const demo = {
     return { traders: ranked.slice(0, 6).map(([a, v]) => ({ a, realized: v * 0.4 })), holders: ranked.slice(2, 12).map(([a], k) => ({ a, pct: 9 - k * 0.7, label: null })) };
   },
   async wallet(a) { return walletOf(a); },
+  cityProgress() { return { building: false }; },
   /* the same build as live, from the demo's own reads, kept for the hour */
   async city() {
     return once(`city:${nowHour()}`, () => buildCity({

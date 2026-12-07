@@ -21,6 +21,7 @@ export async function api(path, ttl = 30_000) {
 
 export const status = () => api('/api/status', 60_000);
 export const city = () => api('/api/city', 60_000);
+export const cityProgress = () => fetch('/api/city/progress', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
 export const field = k => api('/api/field?k=' + k, 60_000);
 export const search = q => api('/api/search?q=' + encodeURIComponent(q), 60_000);
 export const token = m => api('/api/token/' + m, 120_000);

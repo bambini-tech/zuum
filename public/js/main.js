@@ -59,14 +59,48 @@ function setHome(k) {
   document.body.classList.toggle('home-field', k === 'field');
   $$('#hview .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.home === k)));
   $('#tip').hidden = true; $('#csrcp').hidden = true; $('#csrc').setAttribute('aria-expanded', 'false');
-  field.relayout(); city.relayout();
+  field.relayout(); city.relayout(); homeLoad();
 }
 $('#hview').addEventListener('click', e => { const b = e.target.closest('[data-home]'); if (b) setHome(b.dataset.home); });
 const utc = t => new Date(t).toISOString().slice(11, 16);
+
+/* ---------- the home's loader: the DigitalDon mark over the empty middle ----------
+   It says what is being read right now. For the city those are the server's
+   real build steps (/api/city/progress), so the figure is true progress. */
+const HL = makeLoader($('#cload'), { size: 'lg', veil: false });
+const PHASE = {
+  pools: () => ['Finding the busiest Solana pools on CoinGecko', 8],
+  candles: (n, of) => [`Reading hourly candles · ${n} of ${of} pools`, 10 + 62 * (of ? n / of : 0)],
+  trades: (n, of) => [`Reading every trade of the biggest candles · ${n} of ${of}`, 74 + 20 * (of ? n / of : 0)],
+  done: () => ['Raising the city', 97],
+};
+let cityWait = false, listWait = false, cityStep = null;
+function homeLoad() {
+  const onCity = A.home === 'city', busy = onCity ? cityWait && !city.doc : listWait && !A.items.length;
+  if (!busy) { if (HL.on) HL.done(); return; }
+  const b = city.box(), h = $('#cload');
+  h.style.left = b.left + 'px'; h.style.top = b.top + 'px'; h.style.width = (b.right - b.left) + 'px'; h.style.height = (b.bot - b.top) + 'px';
+  const [label, to] = onCity ? (PHASE[cityStep?.step] || (() => ['Building the city from CoinGecko', 6]))(cityStep?.n || 0, cityStep?.of || 0) : ['Reading Solana tokens from CoinGecko', 90];
+  HL.show(label, {
+    to, rate: onCity ? 0.09 : 0.03, after: 6000,
+    note: onCity ? 'Built once from CoinGecko for everyone: the pools, 30 hourly charts and every trade of the biggest candles.' : 'CoinGecko is taking longer than usual.',
+  });
+}
+addEventListener('resize', () => { if (HL.on) homeLoad(); });
+async function watchBuild() {
+  while (cityWait) {
+    const p = await API.cityProgress();
+    if (!cityWait) return;
+    if (p?.building) { cityStep = p; homeLoad(); }
+    await new Promise(r => setTimeout(r, 600));
+  }
+}
+
 let cityFailed = false;
 function loadCity() {
+  if (!city.doc) { cityWait = true; cityStep = null; setTimeout(() => { if (cityWait) { homeLoad(); watchBuild(); } }, 150); }
   return API.city().then(d => {
-    cityFailed = false; city.set(d);
+    cityWait = false; cityFailed = false; city.set(d); homeLoad();
     const s = d.src || {};
     $('#csrc').innerHTML = `<b>Built ${utc(d.at)} UTC from CoinGecko</b><span>${s.pools} pools · ${s.ohlcv} hourly charts · ${(s.trades || 0).toLocaleString('en-US')} trades read in the ${s.stars} biggest candles</span><i aria-hidden="true">ⓘ</i>`;
     $('#csrcp').innerHTML = `<p class="csrcp__h">How CoinGecko's on-chain API builds this city</p>`
@@ -76,7 +110,7 @@ function loadCity() {
       + `<li><b>Every trade of the biggest candles</b><code>/onchain/networks/solana/tokens/{token}/trades/range</code><span>${(s.trades || 0).toLocaleString('en-US')} trades by ${s.wallets || 0} wallets in ${s.stars} candles, page by page: who moved them, the boats, the crown floors.</span></li>`
       + `<li><b>Who the wallets are</b><code>/onchain/networks/solana/tokens/{token}/top_traders</code><code>…/top_holders</code><span>CoinGecko's names for the addresses: exchanges, pools, known traders.</span></li></ol>`;
   }).catch(e => {
-    cityFailed = true;
+    cityWait = false; homeLoad(); cityFailed = true;
     $('#csrc').innerHTML = `<b>The city did not load</b><span>${esc(e.message)} · Try again</span>`;
   });
 }
@@ -145,6 +179,7 @@ async function loadList(k) {
   A.list = k; store.setList(k);
   $$('#lists .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.list === k)));
   $('#rows').innerHTML = '<div class="skel"></div>'.repeat(8);
+  listWait = true; setTimeout(() => { if (listWait) homeLoad(); }, 150);
   try {
     const d = await API.field(k);
     if (A.list !== k) return;
@@ -154,6 +189,8 @@ async function loadList(k) {
     if (d.stale) toast('CoinGecko is slow to answer: showing the last list ZUUM read.');
   } catch (e) {
     $('#rows').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+  } finally {
+    if (A.list === k) { listWait = false; homeLoad(); }
   }
 }
 $('#lists').addEventListener('click', e => { const b = e.target.closest('[data-list]'); if (b) loadList(b.dataset.list); });

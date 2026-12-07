@@ -115,17 +115,27 @@ async function each(items, k, fn) {
   return out;
 }
 
-/** Build the city. `src` gives the reads: lists(), ohlcv(mint), candle(mint, t0), top(mint). */
+/** Build the city. `src` gives the reads: lists(), ohlcv(mint), candle(mint, t0), top(mint),
+    and, optionally, step(name, done, of): where the build is, for the page's loader. */
 export async function buildCity(src, now = Date.now()) {
+  const step = (s, n = 0, of = 0) => { try { src.step?.(s, n, of); } catch { /* a report, never a failure */ } };
+  step('pools');
   const lists = await src.lists();
   const toks = universe(lists.map(l => l.items || []));
-  const series = await each(toks, 4, async t => ({ mint: t.mint, candles: (await src.ohlcv(t.mint)).candles }));
+  let done = 0; step('candles', 0, toks.length);
+  const series = await each(toks, 4, async t => {
+    try { return { mint: t.mint, candles: (await src.ohlcv(t.mint)).candles }; } finally { step('candles', ++done, toks.length); }
+  });
   const ok = series.filter(Boolean);
   const p = pick(ok, now);
+  done = 0; step('trades', 0, p.stars.length);
   const reads = await each(p.stars, 3, async x => {
-    const [read, top] = await Promise.all([src.candle(x.mint, x.t0), src.top(x.mint).catch(() => ({}))]);
-    return readStar(x, read, top || {});
+    try {
+      const [read, top] = await Promise.all([src.candle(x.mint, x.t0), src.top(x.mint).catch(() => ({}))]);
+      return readStar(x, read, top || {});
+    } finally { step('trades', ++done, p.stars.length); }
   });
+  step('done');
   const key = x => x.mint + ':' + x.t0;
   const star = new Map(p.stars.map((x, k) => [key(x), reads[k]]).filter(([, r]) => r));
   const trades = [...star.values()].reduce((s, r) => s + r.n, 0);

@@ -332,6 +332,8 @@ export function makeCity(cv, opt) {
     set,
     frame: tm => draw(tm),
     relayout: () => layout(),
+    /* where the city stands on the page: the loader sits there while it is built */
+    box: () => area(),
     /* back home: the city stands as it was, not zoomed in */
     reset() { C.anchor = null; C.acc = 0; C.push = 0; },
     focus: mint => { C.focus = mint || null; },

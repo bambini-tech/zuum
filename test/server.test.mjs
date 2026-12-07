@@ -46,6 +46,14 @@ test('demo mode builds the candle city from the same reads', async () => {
   assert.ok(c.towers.every(x => mints.has(x.mint) && x.t0 >= c.from && x.t0 < c.to));
 });
 
+test('the city build reports where it is, and nothing else under /api/city/', async () => {
+  const r = await get('/api/city/progress');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await r.json(), { building: false });
+  assert.equal((await get('/api/city/anything')).status, 404);
+});
+
 test('every response carries the security headers', async () => {
   for (const p of ['/', '/api/status', '/nope']) {
     const r = await get(p);
