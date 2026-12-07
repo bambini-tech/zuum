@@ -462,6 +462,12 @@ button.ta__head { cursor: pointer; }
 }
 body.tinted .win::before { opacity: 1; }
 @keyframes win { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+/* the dive from the city: the home falls away, the window opens unseen,
+   then fades in as the tower grows into the glass candle */
+body.diving .intro, body.diving .hbar, body.diving #scap, body.diving .pane, body.diving .tip { opacity: 0; pointer-events: none; transition: opacity .6s ease; }
+body.dive-hold .win { opacity: 0; pointer-events: none; animation: none; }
+.win.win--dive { animation: winDive .55s cubic-bezier(.3, .7, .3, 1); }
+@keyframes winDive { from { opacity: 0; } }
 .wh { display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--hair); min-height: 62px; }
 .trail { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .trail .logo { width: 34px; height: 34px; }

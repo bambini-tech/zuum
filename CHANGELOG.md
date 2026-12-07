@@ -3,6 +3,16 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.16.1] - 2026-12-07
+
+### Changed
+- Diving from the candle city into a candle is one smooth camera move. The
+  zoom follows the wheel softly. Past the push, the camera glides on by
+  itself: the city dissolves into the water and the tower comes to the
+  middle and grows. The candle window then fades in, and the tower itself
+  grows into the glass candle. A tall tower no longer outgrows the city
+  while you push.
+
 ## [0.16.0] - 2026-12-07
 
 ### Added

@@ -47,12 +47,43 @@ const field = makeField($('#fcv'), {
 const city = makeCity($('#scv'), {
   onPick: (t, at, c) => peek(t, at, c),
   // scrolled in over a tower: straight into its candle
-  onZuum: (t, c) => { closePeek(); A.tf = c.tf; openToken(t, { at: c.t0 }); city.reset(); city.frame(performance.now() / 1000); },
+  onZuum: (t, c) => dive(t, c),
   onHover: m => $$('#rows .row').forEach(r => r.classList.toggle('row--hot', r.dataset.mint === m)),
   // the hover card's chart: hourly, the city's own timeframe
   mini: (t, cv) => API.ohlcv(t.mint, '1h').then(d => { if (cv.isConnected && !drawMini(cv, d.candles, '1h', 36)) cv.remove(); }).catch(() => cv.remove()),
 });
 const focusHome = m => { field.focus(m); city.focus(m); };
+
+/* ---------- the dive: from a tower of the city into its candle, one camera move ----------
+   The push hands over to a flight: the city falls away into light while the
+   tower glides to the middle and grows. Behind it, the window opens unseen
+   and reads the candle. When both are ready the window fades in and the
+   tower itself grows into the glass candle (cinema's start rect). If the
+   candle cannot open, the window shows the chart with the reason. */
+let diveFlight = null, diveOut = 0;
+function dive(t, c) {
+  if (A.diving) return;
+  closePeek(); A.tf = c.tf; A.diving = true;
+  document.body.classList.add('diving', 'dive-hold');
+  city.say('Reading the candle from CoinGecko');
+  diveFlight = city.fly();
+  openToken(t, { at: c.t0 }).finally(endDive);
+}
+/* the tower's body on screen, in the candle view's own coordinates */
+function diveStart() {
+  const r = city.diveRect(), b = cview.querySelector('canvas')?.getBoundingClientRect();
+  return r && b && b.width ? [r.x - b.left, r.y - b.top, r.w, r.h] : null;
+}
+function endDive() {
+  if (!A.diving) return;
+  A.diving = false; diveFlight = null;
+  document.body.classList.remove('dive-hold');
+  if (win.hidden) { document.body.classList.remove('diving'); return; }
+  document.body.classList.add('win-open'); win.classList.add('win--dive');
+  clearTimeout(diveOut);
+  // win--dive stays until the window closes: taking it off would replay the window's own entrance
+  diveOut = setTimeout(() => document.body.classList.remove('diving'), 900);
+}
 A.home = store.home;
 function setHome(k) {
   A.home = k; store.setHome(k);
@@ -520,7 +551,7 @@ function tape(t) {
 
 function showWin() {
   closePeek(); sres.hidden = true;
-  win.hidden = false; document.body.classList.add('win-open');
+  win.hidden = false; if (!A.diving) document.body.classList.add('win-open');
 }
 async function tintFor(t) {
   const want = t?.mint;
@@ -560,7 +591,7 @@ async function openToken(t, want = null) {
       // a shared link: straight into its candle, once the labels are in
       const i = A.candles.findIndex(c => c[0] === want.at);
       if (i < 0) { toast('That candle is not on this chart any more.'); here(null); placeAt(true); }
-      else { await top; if (n === A.load) { chart.anchorAt(i); openCandle(i, null); } }
+      else { await top; if (n === A.load) { chart.anchorAt(i); await openCandle(i, null); } }
     }
   } catch (e) {
     if (n === A.load) { unwait(k); chartState('The chart did not load', e.message, () => openToken(A.tok, want)); }
@@ -706,6 +737,7 @@ async function openCandle(i, rect) {
   if ((!d || d.then) && res.state !== 'all') {
     // read the candle in full before it opens
     const n = A.load, tf = A.tf; opening = c;
+    if (A.diving) city.say('Reading every trade in this candle');
     const k = wait('Reading every trade in this candle', { to: 94, rate: 0.022, note: 'A busy candle is read in pages of 300 trades.', after: 4500 });
     let failed = null;
     try { await readCandle(i); } catch (e) { failed = e; }
@@ -718,8 +750,14 @@ async function openCandle(i, rect) {
     if (res.n) ready(k); else unwait(k);
   }
   if (!res.n) { toast(res.state === 'all' ? 'CoinGecko has no trades on record for this candle.' : 'No trades held for this candle.'); return; }
+  if (A.diving && diveFlight) {
+    // the camera lands first; the candle grows out of the tower it landed on
+    city.say('Opening the candle'); const n = A.load;
+    await Promise.race([diveFlight, new Promise(r => setTimeout(r, 1800))]);   // a hidden tab draws no frames
+    if (n !== A.load || !A.diving) return;
+  }
   A.view = 'candle'; chartEl.classList.add('off'); cview.hidden = false; wview.hidden = true; hint.hidden = true;
-  cinema.open(i, rect); crumbs(); here(i); placeAt();
+  cinema.open(i, A.diving ? diveStart() || rect : rect); crumbs(); here(i); placeAt();
   // its neighbours, so ‹ › step straight into full candles
   for (const j of [i - 1, i + 1]) if (needsRead(j)) readCandle(j).catch(() => {});
 }
@@ -749,6 +787,7 @@ function forceChart() {
 function closeWin() {
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
   A.load++; turn++; WL.hide(); A.tok = null; A.view = 'home'; cinema.on = false; win.hidden = true; city.reset(); document.body.classList.remove('win-open');
+  endDive(); win.classList.remove('win--dive'); document.body.classList.remove('diving');
   water.tint(null); document.title = 'ZUUM by DigitalDon';
   placeAt();
 }
@@ -966,7 +1005,7 @@ rp.addEventListener('focusout', e => { if (!rp.contains(e.relatedTarget) && rp.c
 function loop(ms) {
   water.frame(ms);
   if (!document.hidden) {
-    if (win.hidden) (A.home === 'city' ? city : field).frame(ms / 1000);
+    if (win.hidden || A.diving) (A.home === 'city' ? city : field).frame(ms / 1000);
     if (A.view === 'candle' && cinema.on) cinema.frame();
   }
   requestAnimationFrame(loop);
