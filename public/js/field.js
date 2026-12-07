@@ -24,7 +24,7 @@ const MONO = 'ui-monospace,"SF Mono",Menlo,monospace', SANS = '"Helvetica Neue",
 const NEW_MS = 72 * 3_600_000;
 
 const imgs = new Map();
-function logoImg(url) {
+export function logoImg(url) {
   if (!url) return null;
   let e = imgs.get(url);
   if (!e) {
@@ -73,7 +73,7 @@ export function makeField(cv, opt) {
     const W = cv.clientWidth, H = cv.clientHeight, r = s => { const el = $(s); if (!el) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? b : null; };
     const band = r('.band'), L = r('#listpane'), R = r('#sidepane'), intro = r('#intro'), foot = 44;
     const phone = W < 720;
-    const sheet = L || R, top = (intro ? intro.bottom : band ? band.bottom : 60) + (phone ? 8 : 22), bot = phone && sheet ? sheet.top - 12 : H - foot - 18;
+    const sheet = L || R, top = (intro ? intro.bottom : band ? band.bottom : 60) + (phone ? 8 : 22), bar = r('#hbar'), bot = phone && sheet ? sheet.top - 12 : bar ? bar.top - 12 : H - foot - 18;
     const left = !phone && L ? L.right + 18 : 10, right = !phone && R ? R.left - 18 : W - 10;
     return { left, right, top, bot, W, H, phone };
   }

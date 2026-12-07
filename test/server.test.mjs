@@ -34,6 +34,18 @@ test('demo mode answers every endpoint in the live shapes', async () => {
   assert.ok(top.traders.length > 0);
 });
 
+test('demo mode builds the candle city from the same reads', async () => {
+  const r = await get('/api/city');
+  assert.equal(r.status, 200);
+  const c = await r.json();
+  assert.equal(c.demo, true);
+  assert.ok(c.towers.length > 20 && c.tokens.length > 0);
+  assert.ok(c.towers.some(x => x.star && x.star.n > 0));
+  assert.ok(c.src.pools > 0 && c.src.ohlcv > 0 && c.src.trades > 0);
+  const mints = new Set(c.tokens.map(t => t.mint));
+  assert.ok(c.towers.every(x => mints.has(x.mint) && x.t0 >= c.from && x.t0 < c.to));
+});
+
 test('every response carries the security headers', async () => {
   for (const p of ['/', '/api/status', '/nope']) {
     const r = await get(p);

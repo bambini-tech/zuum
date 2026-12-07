@@ -1,6 +1,7 @@
 /* ZUUM's endpoints, live: what each one asks CoinGecko, and for how long the
    answer is kept. A failed call (or a spent daily budget) falls back to the
    last good answer when there is one, marked `stale`. */
+import { buildCity } from './city.mjs';
 import { fieldFromPools, logosFromMulti, solanaMints, topFromMarkets, chainFacts, tokenSummary, candles, tradesFrom, mergeTrades, topLists, walletSummary, B58 } from './parse.mjs';
 
 const MIN = 60_000;
@@ -201,6 +202,23 @@ export function makeLive({ get, cache, config, recorder }) {
         ]);
         return topLists(tr.status === 'fulfilled' ? tr.value : null, ho.status === 'fulfilled' ? ho.value : null);
       });
+    },
+
+    /* The candle city: one document for every visitor, rebuilt at most every
+       30 minutes. While it is rebuilt the last one is served, so nobody waits
+       on the build once it stands. See city.mjs for what it reads. */
+    async city() {
+      const fresh = cache.get('city');
+      if (fresh) return fresh;
+      const job = cache.wrap('city', 30 * MIN, () => buildCity({
+        lists: () => Promise.all(['trending', 'tail'].map(k => api.field(k).catch(() => ({ kind: k, items: [] })))),
+        ohlcv: mint => api.ohlcv(mint, '1h'),
+        candle: (mint, t0) => api.candle(mint, '1h', t0),
+        top: mint => api.top(mint),
+      }).then(c => { if (!c.towers.length) throw new Error('no candles to build from'); return c; }));
+      const old = cache.stale('city');
+      if (old !== undefined) { job.catch(() => {}); return old; }
+      return job;
     },
 
     async wallet(addr) {

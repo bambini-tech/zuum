@@ -66,6 +66,9 @@ export const store = {
   setStack(s) { S.stack = s === 'columns' ? 'columns' : 'plates'; save(); },
   setTf(tf) { S.tf = tf; save(); },
   setList(k) { S.list = k; save(); },
+  /* the home page's middle: the candle city (default) or the bubble field */
+  get home() { return S.home === 'field' ? 'field' : 'city'; },
+  setHome(k) { S.home = k === 'field' ? 'field' : 'city'; save(); },
   /* the technical read: on or off, and its card open or folded (null: not chosen yet) */
   get ta() { return S.ta !== false; },
   setTa(on) { S.ta = !!on; save(); },

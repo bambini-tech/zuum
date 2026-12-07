@@ -2,7 +2,10 @@
 
 **Zoom into any Solana candle and see who moved it.**
 
-Find a token, press Scan, anchor a candle on its chart and scroll in. The
+The home is a skyline of the last 24 hours of Solana: every tower one hourly
+candle, built from CoinGecko's on-chain API. Hover a tower and press **Zuum
+into the candle**, or find a token, open its chart, anchor any candle and
+scroll in. The
 candle opens in 3D with every wallet that traded it stacked inside: the side
 that moved the price on top, biggest first. One sentence tells you what
 happened ("3 wallets did 57% of the buying"). A click on a wallet shows who it
@@ -19,7 +22,26 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
 
 ## What you can do with it
 
-1. **Discover.** The home is one organic field of every token ZUUM reads
+1. **The candle city.** The home opens on a skyline of the last 24 hours of
+   Solana, built on ZUUM's server from CoinGecko's on-chain API and rebuilt
+   every 30 minutes:
+   - ZUUM takes the 30 busiest pools from CoinGecko's Trending and Long tail
+     lists and reads their hourly candles. Every hour keeps its two
+     strongest rises, which stand as towers, and its two strongest falls,
+     which hang below the waterline. Height is the move, width the volume.
+     The rest of the hours stand faint behind them.
+   - The six biggest candles of the day are read **trade by trade** before
+     anyone clicks: their hover card already says who moved them ("3 wallets did
+     57% of the buying"), with CoinGecko's names for the wallets, and boats
+     on the water mark trades over $10K.
+   - Hover or click a tower and the token card opens, with one more button
+     on top: **Zuum into the candle** opens the chart straight into that
+     candle in 3D. **Open chart** opens the chart as before.
+   - The line under the city says what it was built from (pools, charts,
+     trades read). Click it for the CoinGecko endpoints behind each step.
+   - **Skyline / Field** at the top right switches to the bubble field
+     below; ZUUM remembers the choice.
+2. **Discover.** The field is one organic field of every token ZUUM reads
    from CoinGecko's Trending, Top (the 100 biggest Solana tokens by market
    cap, CoinGecko's own ranking and rank numbers, stablecoins left out), New,
    Long tail (pools that pass `good_gt_score`) and Gainers lists. The list
@@ -34,7 +56,7 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
      liquidity the most, **NEW** for the youngest pools. The hover card
      says why.
    - Hover a bubble for the chart in miniature: the same candles, in the
-     same timeframe, that Scan opens with. Pointing at a row of the list
+     same timeframe, that Open chart opens with. Pointing at a row of the list
      lights its bubble.
    - Scroll or pinch to zoom into the field (the faint ones show their
      names and the day's change as you come closer), drag to move around
@@ -42,10 +64,10 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    - **Pulse** reads the picked list as a whole: its 24 h volume and
      liquidity, how many tokens are up or down on the day, buys against
      sells, and its biggest move, most turnover and youngest pool.
-2. **Check the token.** Its card shows the price, the chart in miniature, its short- and long-term scores in one line,
+3. **Check the token.** Its card shows the price, the chart in miniature, its short- and long-term scores in one line,
    market cap, liquidity, volume, age, holders, GT score, the share held by the top 10 holders, and whether the
    mint and freeze authorities are still active.
-3. **Scan.** The chart opens in a glass window. It works like any chart:
+4. **Open chart.** The chart opens in a glass window. It works like any chart:
    scroll to zoom, drag to pan, pinch on a phone, 1M / 5M / 15M / 1H / 4H /
    1D. The window takes on the token's colours, read from its logo.
    **The technical read** (TA, on by default) sits beside the chart, on two
@@ -71,19 +93,19 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    ZUUM's own engine (`public/js/ta.js`), written for ZUUM from scratch and
    tested in `test/ta.test.mjs`. It reads the same cached candles the chart
    uses. A read, not advice.
-4. **Anchor a candle and scroll in.** A click picks one candle, its body and
+5. **Anchor a candle and scroll in.** A click picks one candle, its body and
    wicks only. Scrolling in then closes in on that candle, and past the last
    step it opens. In a hurry: double-click a candle, press Enter, tap **Open
    candle**, or **Busiest candle** to go straight to the candle with the most
    volume on the chart. Any candle opens, however old: ZUUM reads every
    trade inside it from CoinGecko when you anchor it.
-5. **Look inside.** The candle stands in glass, full screen. Every wallet that
+6. **Look inside.** The candle stands in glass, full screen. Every wallet that
    traded it is a plate (or a column): buys and sells split, sized by USD.
    - The subtitle gives the finding.
    - The ring shows how much of the candle's volume is drawn.
    - The two candles on each side stand at their real price level. ‹ › or the
      arrow keys step through them without zooming out.
-6. **Meet the wallet.** Its card shows:
+7. **Meet the wallet.** Its card shows:
    - CoinGecko's name for the address, when it has one (an exchange, a pool,
      a known trader);
    - ZUUM's labels: whale, top trader #n, holder %, busy, both sides;
@@ -100,7 +122,7 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    for the address everywhere: the Wallets list, the wallet scan, the
    candle's wallet card and the labels on the 3D plates. Like the watchlist,
    nicknames stay in your browser.
-7. **Scan the wallet.** Above, the wallet in six figures: value, open and
+8. **Scan the wallet.** Above, the wallet in six figures: value, open and
    closed PnL, the share of closed tokens in profit, tokens traded and its
    age. Below, one screen of tiles:
    - **The stack**: the holdings as 3D plates with their logos, tinted by
@@ -113,12 +135,12 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    - **Latest swaps.**
    Click a holding to open its chart. A wallet opened from a candle closes
    back onto that candle.
-8. **Find your way back.** Every place you visit is one step of your
+9. **Find your way back.** Every place you visit is one step of your
    **route**: the home page, a chart, a candle, a wallet. The route pill in
    the top bar shows where you are and where you came from. Click a step and
    that place comes back as you left it, the candle open, the wallet on top.
    The browser's back and forward buttons walk the same steps.
-9. **Share a candle.** Every opened candle has its own link, which opens
+10. **Share a candle.** Every opened candle has its own link, which opens
    straight into that candle. **Share** makes a picture of it for a post: the
    3D candle, its finding, buys against sells, the DigitalDon mark and
    CoinGecko's credit. The picture is drawn in the browser; nothing is
@@ -163,6 +185,27 @@ spends from a daily credit budget.
 | `/onchain/wallets/{wallet}/pnl?networks=solana` | Open and closed PnL, per token and in total |
 | `/onchain/networks/solana/wallets/{wallet}/trades` | The wallet's latest swaps |
 | `/key` | The server's own credit check (`npm run probe`) |
+
+**The candle city.** The home's skyline is the same API put together on the
+server (`server/city.mjs`), so one build serves every visitor:
+
+1. `trending_pools` and `megafilter`: the pools. The 30 with the most 24 h
+   volume stand in the city; stablecoins and SOL are left out.
+2. `tokens/{mint}/ohlcv/hour`: their last 24 hourly candles, 30 reads. Each
+   hour keeps its two strongest rises and two strongest falls (at least
+   1.5 % and $2K traded).
+3. `tokens/{mint}/trades/range`: every trade of the day's six biggest
+   candles (four rises, two falls, one per token, at least $20K traded),
+   page by page, the same read that opens a candle.
+4. `top_traders` and `top_holders`: CoinGecko's names for the wallets that
+   moved them.
+
+A build costs about 30 to 75 credits (the lists and the wallet names are
+often already cached by people's own scans). It is kept 30 minutes and
+rebuilt only when someone opens the home page, and while it is rebuilt the
+last one is served, so the worst case is about 3,600 credits a day, inside
+`DAILY_CREDIT_CAP`. The page itself says what each build read and from which
+endpoints.
 
 **Coverage.** Any candle on the chart opens: its trades are read for its own
 time range. The ring in every candle shows how much of its CoinGecko volume
@@ -259,9 +302,9 @@ reporting).
 ## Layout
 
 ```
-server/     node:http server: API routes, CoinGecko allowlist, cache, limits, recorder, link previews, demo data
-public/     the app: index.html, css/, js/ (field, chart, ta, cinema, wallet, share, water), lib/ (inside.js, link.js, route.js)
-test/       node --test: parsing, limits, server, the candle reading, the technical read, the route, the page
+server/     node:http server: API routes, CoinGecko allowlist, cache, limits, recorder, link previews, demo data, the candle city (city.mjs)
+public/     the app: index.html, css/, js/ (city, field, chart, ta, cinema, wallet, share, water), lib/ (inside.js, link.js, route.js)
+test/       node --test: parsing, limits, server, the candle city, the candle reading, the technical read, the route, the page
 scripts/    probe (live API check), scan-secrets
 ```
 

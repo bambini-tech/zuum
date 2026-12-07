@@ -3,6 +3,26 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.15.0] - 2026-12-07
+
+### Added
+- The home page opens on a candle city: the last 24 hours of Solana as a
+  skyline. Every tower is one hourly candle of the 30 busiest pools on
+  CoinGecko's Trending and Long tail lists; rises stand above the water,
+  falls hang below it. Height is the move, width the volume.
+- The day's six biggest candles are read trade by trade before you click:
+  their card says who moved them, and boats on the water mark trades over
+  $10K.
+- Hover or click a tower for the token card, with a new first button:
+  **Zuum into the candle** opens the chart straight into that candle in 3D.
+- The line under the city says what it was built from; click it to see the
+  CoinGecko endpoints behind each step.
+- **Skyline / Field** switches the home between the city and the bubble
+  field. ZUUM remembers your choice.
+
+### Changed
+- The token card's **Scan** button is now **Open chart**.
+
 ## [0.14.0] - 2026-12-07
 
 ### Added

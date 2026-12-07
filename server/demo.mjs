@@ -3,6 +3,8 @@
    deterministic for a given hour, consistent across endpoints (a wallet in a
    candle is the same wallet in its scan). The UI marks it as demo data. */
 
+import { buildCity } from './city.mjs';
+
 const HOUR = 3_600_000;
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const rng = seed => { let s = Math.abs(Math.floor(seed)) % 2147483647; if (s <= 0) s += 2147483646; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
@@ -220,4 +222,13 @@ export const demo = {
     return { traders: ranked.slice(0, 6).map(([a, v]) => ({ a, realized: v * 0.4 })), holders: ranked.slice(2, 12).map(([a], k) => ({ a, pct: 9 - k * 0.7, label: null })) };
   },
   async wallet(a) { return walletOf(a); },
+  /* the same build as live, from the demo's own reads, kept for the hour */
+  async city() {
+    return once(`city:${nowHour()}`, () => buildCity({
+      lists: () => Promise.all(['trending', 'tail'].map(k => demo.field(k))),
+      ohlcv: mint => demo.ohlcv(mint, '1h'),
+      candle: (mint, t0) => demo.candle(mint, '1h', t0),
+      top: mint => demo.top(mint),
+    }, Date.now()));
+  },
 };
