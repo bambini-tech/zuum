@@ -38,6 +38,18 @@ for Long Tail (CoinGecko API x Superteam, Analytics, Data & Media track).
 - `main` is protected: branches and pull requests only.
 - `npm run probe` checks the live API's limits with the real key.
 
+## Pull requests
+
+- Every pull request gets a full description, in this order: what changed
+  and why; the release (old -> new version); the changes in detail; how it
+  was verified; what needs the owner.
+- Descriptions are technical only. Never quote the owner's chat messages:
+  no blockquotes, no quoted requests, no `(owner, date: "...")`. State the
+  problem or the decision in plain words with its date instead, e.g.
+  "Decided 2026-12-07: ..." or "Problem (2026-12-05): ...".
+- The same holds for code comments and docs: a decision is stated plainly
+  with its date, never as a quote.
+
 ## Versions and releases
 
 - The version lives in `package.json` (and its lockfile) only. Every version
