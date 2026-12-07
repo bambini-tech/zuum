@@ -100,10 +100,25 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    for the address everywhere: the Wallets list, the wallet scan, the
    candle's wallet card and the labels on the 3D plates. Like the watchlist,
    nicknames stay in your browser.
-7. **Scan the wallet.** Holdings are stacked as plates with their logos,
-   tinted by profit or loss, next to open and closed PnL, the share of closed tokens in profit,
-   tokens traded, and the latest swaps. Click a holding to open its chart.
-8. **Share a candle.** Every opened candle has its own link, which opens
+7. **Scan the wallet.** Above, the wallet in six figures: value, open and
+   closed PnL, the share of closed tokens in profit, tokens traded and its
+   age. Below, one screen of tiles:
+   - **The stack**: the holdings as 3D plates with their logos, tinted by
+     profit or loss.
+   - **Allocation**: a ring of the seven largest holdings and the rest, with
+     each one's share.
+   - **Best and worst open**: the positions furthest up and furthest down.
+   - **Holdings** as cards (value, share, open PnL), sorted by value or by
+     PnL, twelve at first and all on request.
+   - **Latest swaps.**
+   Click a holding to open its chart. A wallet opened from a candle closes
+   back onto that candle.
+8. **Find your way back.** Every place you visit is one step of your
+   **route**: the home page, a chart, a candle, a wallet. The route pill in
+   the top bar shows where you are and where you came from. Click a step and
+   that place comes back as you left it, the candle open, the wallet on top.
+   The browser's back and forward buttons walk the same steps.
+9. **Share a candle.** Every opened candle has its own link, which opens
    straight into that candle. **Share** makes a picture of it for a post: the
    3D candle, its finding, buys against sells, the DigitalDon mark and
    CoinGecko's credit. The picture is drawn in the browser; nothing is
@@ -245,8 +260,8 @@ reporting).
 
 ```
 server/     node:http server: API routes, CoinGecko allowlist, cache, limits, recorder, link previews, demo data
-public/     the app: index.html, css/, js/ (field, chart, ta, cinema, wallet, share, water), lib/ (inside.js, link.js)
-test/       node --test: parsing, limits, server, the candle reading, the technical read, the page
+public/     the app: index.html, css/, js/ (field, chart, ta, cinema, wallet, share, water), lib/ (inside.js, link.js, route.js)
+test/       node --test: parsing, limits, server, the candle reading, the technical read, the route, the page
 scripts/    probe (live API check), scan-secrets
 ```
 
