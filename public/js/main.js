@@ -46,6 +46,8 @@ const field = makeField($('#fcv'), {
 /* ---------- the candle city: the home page's skyline (city.js) ---------- */
 const city = makeCity($('#scv'), {
   onPick: (t, at, c) => peek(t, at, c),
+  // scrolled in over a tower: straight into its candle
+  onZuum: (t, c) => { closePeek(); A.tf = c.tf; openToken(t, { at: c.t0 }); city.reset(); city.frame(performance.now() / 1000); },
   onHover: m => $$('#rows .row').forEach(r => r.classList.toggle('row--hot', r.dataset.mint === m)),
   // the hover card's chart: hourly, the city's own timeframe
   mini: (t, cv) => API.ohlcv(t.mint, '1h').then(d => { if (cv.isConnected && !drawMini(cv, d.candles, '1h', 36)) cv.remove(); }).catch(() => cv.remove()),
@@ -709,7 +711,7 @@ function forceChart() {
 }
 function closeWin() {
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
-  A.load++; turn++; WL.hide(); A.tok = null; A.view = 'home'; cinema.on = false; win.hidden = true; document.body.classList.remove('win-open');
+  A.load++; turn++; WL.hide(); A.tok = null; A.view = 'home'; cinema.on = false; win.hidden = true; city.reset(); document.body.classList.remove('win-open');
   water.tint(null); document.title = 'ZUUM by DigitalDon';
   placeAt();
 }

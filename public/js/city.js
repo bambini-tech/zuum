@@ -18,6 +18,7 @@ import { logoImg } from './field.js';
 
 const TAU = Math.PI * 2, HOUR = 3_600_000;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DIVE = 260;   // how far the wheel pushes in, over a tower, before its candle opens
 const MONO = 'ui-monospace,"SF Mono",Menlo,monospace', SANS = '"Helvetica Neue",Helvetica,Arial,sans-serif';
 // tints of the two candle colours: glass in daylight
 const PAL = {
@@ -28,7 +29,7 @@ const hhmm = t => new Date(t).toISOString().slice(11, 16);
 const rnd = s => { let x = Math.sin(s * 12.9898) * 43758.5453; return x - Math.floor(x); };
 
 export function makeCity(cv, opt) {
-  const C = { doc: null, by: new Map(), towers: [], hover: null, focus: null, born: 0, t: 0, last: 0, W: 0, H: 0, box: null, pills: [] };
+  const C = { doc: null, by: new Map(), towers: [], hover: null, focus: null, anchor: null, acc: 0, push: 0, wheelAt: 0, born: 0, t: 0, last: 0, W: 0, H: 0, box: null, pills: [] };
   const tip = $('#tip');
 
   function area() {
@@ -154,6 +155,16 @@ export function makeCity(cv, opt) {
     g.clearRect(0, 0, W, H);
     if (!C.doc || !C.geo) return;
     const { x0, x1, sw, wl, A } = C.geo, t = C.t;
+    // the dive: scrolling in over a tower anchors it and pulls the city toward it
+    if (C.anchor && performance.now() - C.wheelAt > 420) C.acc = Math.max(0, C.acc - dt * DIVE * 2.2);
+    if (C.anchor && !C.acc && C.push < 0.01) C.anchor = null;
+    C.push += ((C.anchor ? Math.min(1, C.acc / DIVE) : 0) - C.push) * Math.min(1, dt * 14);
+    const dive = C.anchor && C.push > 0.002 ? anchorAt(C.anchor) : null;
+    if (dive) {
+      // the zoom stays inside the city: the headline and the panes never move
+      const z = zoomOf(); g.save(); g.beginPath(); g.rect(A.left - 12, A.top - 14, A.right - A.left + 24, A.bot - A.top + 44); g.clip();
+      g.translate(dive.x, dive.y); g.scale(z, z); g.translate(-dive.x, -dive.y);
+    }
     const xNow = x0 + 24 * sw + sw * ((Date.now() - C.doc.to) / HOUR);
     // the sun: now. White light, never a hue
     const sun = g.createRadialGradient(xNow, A.top + 18, 4, xNow, A.top + 18, 150);
@@ -163,11 +174,11 @@ export function makeCity(cv, opt) {
     // the faint city
     g.fillStyle = 'rgba(10,10,10,.045)';
     for (const f of C.faint) g.fillRect(f.x, wl - f.h, f.w, f.h);
-    const dim = C.hover || C.focus;
-    const alphaOf = T => (!dim ? 1 : C.hover ? (T === C.hover ? 1 : 0.32) : T.it.mint === C.focus ? 1 : 0.32);
+    const lit = C.anchor || C.hover, dim = lit || C.focus;
+    const alphaOf = T => (!dim ? 1 : lit ? (T === lit ? 1 : 0.32 * (1 - C.push * 0.7)) : T.it.mint === C.focus ? 1 : 0.32);
     const grow = T => (REDUCED ? 1 : clamp((C.born - 0.15 - T.k * 0.03) / 0.9, 0, 1) ** 0.6);
     // below the water first, then the water over them
-    for (const T of C.towers) if (T.side === 'dn') tower(g, T, alphaOf(T), T === C.hover || (C.focus && T.it.mint === C.focus), grow(T));
+    for (const T of C.towers) if (T.side === 'dn') tower(g, T, alphaOf(T), T === lit || (C.focus && T.it.mint === C.focus), grow(T));
     const wg = g.createLinearGradient(0, wl, 0, A.bot + 20);
     wg.addColorStop(0, 'rgba(206,226,237,.22)'); wg.addColorStop(1, 'rgba(226,236,241,.6)');
     g.fillStyle = wg; g.fillRect(A.left - 10, wl, A.right - A.left + 20, A.bot + 20 - wl);
@@ -179,7 +190,7 @@ export function makeCity(cv, opt) {
     g.strokeStyle = 'rgba(10,10,10,.2)'; g.lineWidth = 1; g.beginPath(); g.moveTo(A.left - 10, wl + 0.5); g.lineTo(A.right + 10, wl + 0.5); g.stroke();
     // the towers on the shore, and their faint reflections
     for (const T of C.towers) if (T.side === 'up') {
-      const a = alphaOf(T); tower(g, T, a, T === C.hover || (C.focus && T.it.mint === C.focus), grow(T));
+      const a = alphaOf(T); tower(g, T, a, T === lit || (C.focus && T.it.mint === C.focus), grow(T));
       g.globalAlpha = a * 0.08; g.fillStyle = UP; g.fillRect(T.x, wl + 2, T.w, T.h * grow(T) * 0.3); g.globalAlpha = 1;
     }
     // boats: a star's trades over $10K
@@ -226,7 +237,28 @@ export function makeCity(cv, opt) {
       const b = pill(g, T.x + T.w / 2, clamp(tipY, A.top - 6, A.bot - 16), T.tok?.symbol, T.it.ch, T.tok?.logo);
       if (b) { g.strokeStyle = 'rgba(10,10,10,.25)'; g.lineWidth = 1; g.beginPath(); const ax = T.x + T.w / 2; g.moveTo(ax, up ? b[3] : b[1]); g.lineTo(ax, up ? b[3] + 6 : b[1] - 6); g.stroke(); }
     }
-    if (C.hover) place(C.hover);
+    if (dive) { g.restore(); diveLabel(g, dive); }
+    if (C.hover && !C.anchor) place(C.hover);
+  }
+  const zoomOf = () => 1 + 1.6 * C.push * C.push;
+  /* where an anchored tower stands: the middle of its body */
+  function anchorAt(T) {
+    const { wl } = C.geo;
+    return { x: T.x + T.w / 2, y: T.side === 'up' ? wl - T.h / 2 : wl + T.h / 2, top: T.side === 'up' ? wl - T.h - T.wick : wl + T.h + T.wick, T };
+  }
+  /* the anchor's pill, as the chart has it: what to do, and how far in */
+  function diveLabel(g, d) {
+    const txt = 'ANCHORED · KEEP SCROLLING IN', a = Math.min(1, C.push * 3);
+    g.save(); g.globalAlpha = a; g.font = '600 10px ' + MONO;
+    // beside the tower, wherever the zoom has put it, inside the city
+    const { A } = C.geo, z = zoomOf(), w = g.measureText(txt).width + 28, h = 26;
+    const right = d.x + (d.T.w / 2) * z + 16, x = right + w > A.right ? d.x - (d.T.w / 2) * z - 16 - w : right;
+    const y = clamp(d.y - h / 2, A.top, A.bot - h);
+    g.fillStyle = 'rgba(10,10,10,.92)'; g.beginPath(); g.roundRect(x, y, w, h, h / 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x + 14, y + h - 6, w - 28, 2);
+    g.fillStyle = '#fff'; g.fillRect(x + 14, y + h - 6, (w - 28) * Math.min(1, C.acc / DIVE), 2);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, x + w / 2, y + h / 2 - 2);
+    g.restore();
   }
 
   /* ---------- the pointer ---------- */
@@ -253,7 +285,7 @@ export function makeCity(cv, opt) {
       + `<div class="tip__mv"><b class="${x.ch >= 0 ? 'up' : 'dn'}">${pct(x.ch * 100)}</b><span>${usd(x.v)} traded in the hour</span></div>`
       + (s ? `<p class="tip__why">${esc(s.finding)}</p><p class="tip__src">${s.n.toLocaleString('en-US')} trades by ${s.wallets} wallets, read in full from CoinGecko</p>` : '')
       + (opt.mini ? '<canvas class="tip__mini" aria-hidden="true"></canvas>' : '')
-      + `<p class="tip__on">Click for its card · Zuum into the candle</p>`;
+      + `<p class="tip__on">Click for its card · scroll in to zuum into the candle</p>`;
     clearTimeout(miniT);
     const mc = tip.querySelector('.tip__mini');
     if (mc) miniT = setTimeout(() => { if (C.hover === T) opt.mini(t, mc, x.t0); }, 140);
@@ -272,6 +304,22 @@ export function makeCity(cv, opt) {
     cv.style.cursor = T ? 'pointer' : 'default';
   });
   cv.addEventListener('pointerleave', () => { C.hover = null; tip.hidden = true; opt.onHover?.(null); });
+  /* scroll in over a tower: it anchors, the city zooms toward it, and past
+     the push the chart opens straight into that candle. Scrolling out lets go. */
+  cv.addEventListener('wheel', e => {
+    const T = (performance.now() - C.wheelAt < 400 && C.anchor) || hit(e);
+    if (!T || !T.tok) return;
+    e.preventDefault();
+    const dY = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+    if (T !== C.anchor) { C.anchor = T; C.acc = 0; }
+    C.wheelAt = performance.now();
+    C.acc = dY < 0 ? C.acc - dY : Math.max(0, C.acc - dY * 1.6);
+    tip.hidden = true;
+    if (C.acc >= DIVE) {
+      C.acc = 0; C.wheelAt = 0;
+      opt.onZuum?.(T.tok, { tf: '1h', t0: T.it.t0, ch: T.it.ch, v: T.it.v, star: T.it.star || null });
+    }
+  }, { passive: false });
   cv.addEventListener('click', e => {
     const T = hit(e); if (!T || !T.tok) return;
     tip.hidden = true;
@@ -284,6 +332,8 @@ export function makeCity(cv, opt) {
     set,
     frame: tm => draw(tm),
     relayout: () => layout(),
+    /* back home: the city stands as it was, not zoomed in */
+    reset() { C.anchor = null; C.acc = 0; C.push = 0; },
     focus: mint => { C.focus = mint || null; },
     get doc() { return C.doc; },
     /* the token's biggest candle in the city, for its card */

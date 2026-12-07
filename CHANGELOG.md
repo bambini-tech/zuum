@@ -3,6 +3,13 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.16.0] - 2026-12-07
+
+### Added
+- Scroll in over a tower of the candle city: it anchors, the city zooms
+  toward it, and the candle opens in 3D, the same gesture as on a chart.
+  Scrolling out, or stopping halfway, lets the city spring back.
+
 ## [0.15.0] - 2026-12-07
 
 ### Added
