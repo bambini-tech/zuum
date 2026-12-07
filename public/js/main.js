@@ -1,11 +1,12 @@
 /* ZUUM by DigitalDon: zoom into any Solana candle and see who moved it.
-   Home field → token card → Scan → the chart in a glass window → anchor a
+   Home field → token card → Open chart → the chart in a glass window → anchor a
    candle → scroll in → the candle in 3D, its wallets inside → a wallet's scan. */
 import { $, $$, esc, price, pct, usd, short, logoHTML, toast, B58, REDUCED, age } from './dom.js';
 import * as API from './api.js';
 import { store } from './store.js';
 import { water, logoHue } from './water.js';
 import { makeField } from './field.js';
+import { makeCity } from './city.js';
 import { makeChart } from './chart.js';
 import { drawMini } from './mini.js';
 import { askNick } from './nick.js';
@@ -41,6 +42,47 @@ const field = makeField($('#fcv'), {
   // the hover card's chart: the chart window's own read, in its timeframe
   mini: (t, cv) => API.ohlcv(t.mint, A.tf).then(d => { if (cv.isConnected && !drawMini(cv, d.candles, A.tf, 40)) cv.remove(); }).catch(() => cv.remove()),
 });
+
+/* ---------- the candle city: the home page's skyline (city.js) ---------- */
+const city = makeCity($('#scv'), {
+  onPick: (t, at, c) => peek(t, at, c),
+  onHover: m => $$('#rows .row').forEach(r => r.classList.toggle('row--hot', r.dataset.mint === m)),
+  // the hover card's chart: hourly, the city's own timeframe
+  mini: (t, cv) => API.ohlcv(t.mint, '1h').then(d => { if (cv.isConnected && !drawMini(cv, d.candles, '1h', 36)) cv.remove(); }).catch(() => cv.remove()),
+});
+const focusHome = m => { field.focus(m); city.focus(m); };
+A.home = store.home;
+function setHome(k) {
+  A.home = k; store.setHome(k);
+  document.body.classList.toggle('home-field', k === 'field');
+  $$('#hview .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.home === k)));
+  $('#tip').hidden = true; $('#csrcp').hidden = true; $('#csrc').setAttribute('aria-expanded', 'false');
+  field.relayout(); city.relayout();
+}
+$('#hview').addEventListener('click', e => { const b = e.target.closest('[data-home]'); if (b) setHome(b.dataset.home); });
+const utc = t => new Date(t).toISOString().slice(11, 16);
+let cityFailed = false;
+function loadCity() {
+  return API.city().then(d => {
+    cityFailed = false; city.set(d);
+    const s = d.src || {};
+    $('#csrc').innerHTML = `<b>Built ${utc(d.at)} UTC from CoinGecko</b><span>${s.pools} pools · ${s.ohlcv} hourly charts · ${(s.trades || 0).toLocaleString('en-US')} trades read in the ${s.stars} biggest candles</span><i aria-hidden="true">ⓘ</i>`;
+    $('#csrcp').innerHTML = `<p class="csrcp__h">How CoinGecko's on-chain API builds this city</p>`
+      + `<p class="csrcp__s">${d.demo ? 'Sample data: this server has no CoinGecko key. The build is the same.' : 'Rebuilt on ZUUM\'s server every 30 minutes: one copy for every visitor, so looking costs no credits.'}</p><ol class="csrcp__l">`
+      + `<li><b>The pools</b><code>/onchain/networks/solana/trending_pools</code><code>/onchain/pools/megafilter</code><span>What Solana trends on, and pools with a good GeckoTerminal score, real liquidity and volume. The ${s.pools} busiest stand in the city.</span></li>`
+      + `<li><b>Their hourly candles</b><code>/onchain/networks/solana/tokens/{token}/ohlcv/hour</code><span>${s.ohlcv} tokens, the last 24 hours: every tower is one of these candles.</span></li>`
+      + `<li><b>Every trade of the biggest candles</b><code>/onchain/networks/solana/tokens/{token}/trades/range</code><span>${(s.trades || 0).toLocaleString('en-US')} trades by ${s.wallets || 0} wallets in ${s.stars} candles, page by page: who moved them, the boats, the crown floors.</span></li>`
+      + `<li><b>Who the wallets are</b><code>/onchain/networks/solana/tokens/{token}/top_traders</code><code>…/top_holders</code><span>CoinGecko's names for the addresses: exchanges, pools, known traders.</span></li></ol>`;
+  }).catch(e => {
+    cityFailed = true;
+    $('#csrc').innerHTML = `<b>The city did not load</b><span>${esc(e.message)} · Try again</span>`;
+  });
+}
+$('#csrc').addEventListener('click', () => {
+  if (cityFailed) { $('#csrc').innerHTML = '<b>Building the city from CoinGecko…</b>'; loadCity(); return; }
+  const p = $('#csrcp'), open = p.hidden; p.hidden = !open; $('#csrc').setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('pointerdown', e => { if (!$('#csrcp').hidden && !e.target.closest('#csrcp, #csrc')) { $('#csrcp').hidden = true; $('#csrc').setAttribute('aria-expanded', 'false'); } });
 
 function rowHTML(t, sel) {
   return `<button class="row" data-mint="${esc(t.mint)}" aria-current="${sel === t.mint}">${logoHTML(t)}`
@@ -89,8 +131,8 @@ $('#pulse').addEventListener('click', e => {
   const b = e.target.closest('[data-mint]'); if (!b) return;
   const t = A.pool.get(b.dataset.mint); if (t) peek(t, { row: b.getBoundingClientRect(), left: true });
 });
-$('#pulse').addEventListener('pointerover', e => { const b = e.target.closest('[data-mint]'); field.focus(b ? b.dataset.mint : null); });
-$('#pulse').addEventListener('pointerleave', () => field.focus(null));
+$('#pulse').addEventListener('pointerover', e => { const b = e.target.closest('[data-mint]'); focusHome(b ? b.dataset.mint : null); });
+$('#pulse').addEventListener('pointerleave', () => focusHome(null));
 let others = false;
 function readOthers() {
   if (others) return; others = true;
@@ -113,8 +155,8 @@ async function loadList(k) {
   }
 }
 $('#lists').addEventListener('click', e => { const b = e.target.closest('[data-list]'); if (b) loadList(b.dataset.list); });
-$('#rows').addEventListener('pointerover', e => { const b = e.target.closest('[data-mint]'); field.focus(b ? b.dataset.mint : null); });
-$('#rows').addEventListener('pointerleave', () => field.focus(null));
+$('#rows').addEventListener('pointerover', e => { const b = e.target.closest('[data-mint]'); focusHome(b ? b.dataset.mint : null); });
+$('#rows').addEventListener('pointerleave', () => focusHome(null));
 $('#rows').addEventListener('click', e => {
   const b = e.target.closest('[data-mint]'); if (!b) return;
   const t = A.items.find(x => x.mint === b.dataset.mint); if (!t) return;
@@ -154,7 +196,7 @@ $('#sidepane').addEventListener('click', e => {
 });
 $('#sidepane').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.row')) e.target.click(); });
 $('#clr').addEventListener('click', () => { store.clearRecent(); side(); });
-$('#watchbtn').addEventListener('click', () => { const on = document.body.classList.toggle('side'); $('#watchbtn').setAttribute('aria-pressed', String(on)); field.relayout(); });
+$('#watchbtn').addEventListener('click', () => { const on = document.body.classList.toggle('side'); $('#watchbtn').setAttribute('aria-pressed', String(on)); field.relayout(); city.relayout(); });
 
 /* ---------- search: a name, a symbol, a mint or a wallet ---------- */
 let qT = 0, qN = 0, sItems = [];
@@ -198,8 +240,12 @@ sres.addEventListener('click', e => {
 
 /* ---------- the token card ---------- */
 const pk = $('#peek');
-async function peek(t, at) {
-  A.peek = t; $$('#rows .row').forEach(r => r.setAttribute('aria-current', String(r.dataset.mint === t.mint)));
+/* `candle`: the candle the card was opened from (a tower in the city), or,
+   with the city on, the token's biggest candle there. It adds Zuum into the
+   candle, which opens the chart straight into it. */
+async function peek(t, at, candle) {
+  if (candle === undefined && A.home === 'city' && win.hidden) candle = city.bestOf(t.mint);
+  A.peek = t; A.peekCandle = candle || null; $$('#rows .row').forEach(r => r.setAttribute('aria-current', String(r.dataset.mint === t.mint)));
   const w = store.watching(t.mint);
   pk.innerHTML = `<div class="pk__h">${logoHTML(t, 'lg')}<div><div class="pk__s">${esc(t.symbol)}</div><span class="pk__n">${esc(t.name)}</span></div><button class="chip chip--x" data-p="close" aria-label="Close">✕</button></div>`
     + `<div class="pk__p"><b>$${price(t.price)}</b><span class="${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)} 24h</span></div>`
@@ -208,7 +254,8 @@ async function peek(t, at) {
     + `<div class="facts"><div><b>${usd(t.mcap)}</b><i>Market cap</i></div><div><b>${usd(t.liq)}</b><i>Liquidity</i></div><div><b>${usd(t.vol24)}</b><i>Volume 24h</i></div>`
     + `<div><b data-f="age">${age(t.created)}</b><i>Age</i></div><div><b data-f="gt">…</b><i>GT score</i></div><div><b data-f="top10">…</b><i>Top 10 hold</i></div>`
     + `<div><b data-f="holders">…</b><i>Holders</i></div><div><b data-f="mint">…</b><i>Mint auth.</i></div><div><b data-f="freeze">…</b><i>Freeze auth.</i></div></div>`
-    + `<div class="pk__b"><button class="btn" data-p="scan">Scan</button><button class="btn btn--ghost" data-p="watch" aria-pressed="${w}">${w ? '★ Watching' : '☆ Watch'}</button></div>`
+    + (candle ? `<button class="btn pk__z" data-p="zuum"><span class="pk__zt">Zuum into the candle</span><span class="pk__zm">1H · ${esc(utc(candle.t0))} UTC · <b class="${candle.ch >= 0 ? 'up' : 'dn'}">${pct(candle.ch * 100)}</b></span></button>` : '')
+    + `<div class="pk__b"><button class="btn" data-p="scan">Open chart</button><button class="btn btn--ghost" data-p="watch" aria-pressed="${w}">${w ? '★ Watching' : '☆ Watch'}</button></div>`
     + `<p class="pk__m">Market data and safety facts from CoinGecko · GeckoTerminal.</p>`;
   pk.hidden = false;
   place(at);
@@ -224,7 +271,7 @@ async function peek(t, at) {
     if (d.created) set('age', age(d.created));
     A.peek = { ...t, ...d, logo: t.logo || d.logo };
   }).catch(() => ['gt', 'top10', 'mint', 'freeze', 'holders'].forEach(k => { const el = pk.querySelector(`[data-f="${k}"]`); if (el) el.textContent = '–'; }));
-  // the chart in miniature: the same candles Scan opens with
+  // the chart in miniature: the same candles Open chart opens with
   const mc = pk.querySelector('.pk__mini');
   const tl = pk.querySelector('[data-f="ta"]');
   API.ohlcv(mint, A.tf).then(d => { if (A.peek?.mint === mint && mc.isConnected && !drawMini(mc, d.candles, A.tf, 60)) mc.remove(); }).catch(() => mc.remove());
@@ -252,6 +299,7 @@ pk.addEventListener('click', e => {
   const b = e.target.closest('[data-p]'); if (!b || !A.peek) return;
   if (b.dataset.p === 'close') closePeek();
   else if (b.dataset.p === 'scan') openToken(A.peek);
+  else if (b.dataset.p === 'zuum' && A.peekCandle) { const c = A.peekCandle; A.tf = c.tf; openToken(A.peek, { at: c.t0 }); }
   else if (b.dataset.p === 'watch') { const on = store.toggleWatch(A.peek); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '★ Watching' : '☆ Watch'; side(); }
 });
 
@@ -879,13 +927,15 @@ rp.addEventListener('focusout', e => { if (!rp.contains(e.relatedTarget) && rp.c
 function loop(ms) {
   water.frame(ms);
   if (!document.hidden) {
-    if (win.hidden) field.frame(ms / 1000);
+    if (win.hidden) (A.home === 'city' ? city : field).frame(ms / 1000);
     if (A.view === 'candle' && cinema.on) cinema.frame();
   }
   requestAnimationFrame(loop);
 }
 
 side();
+setHome(A.home);
+loadCity(); setInterval(() => { if (win.hidden && A.home === 'city' && !document.hidden) loadCity(); }, 10 * 60_000);
 loadList(LISTS.includes(store.list) ? store.list : 'trending').then(() => route());
 requestAnimationFrame(loop);
-if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema, field, way };
+if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema, field, city, way };

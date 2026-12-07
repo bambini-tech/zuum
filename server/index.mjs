@@ -111,6 +111,8 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
           if (!['trending', 'top', 'new', 'tail', 'gainers'].includes(k)) return json(res, 400, { error: 'unknown list' });
           return json(res, 200, { demo: config.demo, ...(await api.field(k)) }, 30);
         }
+        case 'city':
+          return json(res, 200, { demo: config.demo, ...(await api.city()) }, 60);
         case 'search': {
           const q = String(url.searchParams.get('q') || '').trim().slice(0, 64);
           if (q.length < 2) return json(res, 200, { q, items: [] });
