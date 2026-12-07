@@ -295,7 +295,7 @@ body.win-open .fwhole { display: none; }
 /* ---------- the technical read, on the chart ---------- */
 .chip--ta { letter-spacing: .14em; }
 .ta {
-  position: absolute; z-index: 3; left: 12px; top: 40px; width: 272px; max-height: calc(100% - 124px); overflow: auto; scrollbar-width: thin;
+  position: absolute; z-index: 3; left: 12px; top: 40px; width: 288px; max-height: calc(100% - 124px); overflow: auto; scrollbar-width: thin;
   border-radius: 16px; background: rgba(255, 255, 255, .84); box-shadow: 0 0 0 1px var(--glass-rim), inset 0 1px 0 #fff, var(--shadow-soft);
   -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
   animation: pop .22s cubic-bezier(.2, .8, .2, 1);
@@ -305,13 +305,25 @@ body.win-open .fwhole { display: none; }
 .ta__head { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px 12px 8px; border: 0; background: none; text-align: left; color: var(--ink); }
 button.ta__head { cursor: pointer; }
 .ta__k { font: 500 8.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
-.ta__score { margin-left: auto; font: 650 17px var(--mono); letter-spacing: -.02em; }
-.ta__v { font-size: 12.5px; font-weight: 650; white-space: nowrap; }
-.ta__chev { font-size: 10px; color: var(--ink-3); transition: transform .2s ease; }
+.ta__chev { margin-left: auto; font-size: 10px; color: var(--ink-3); transition: transform .2s ease; }
+/* the two horizons, side by side: each its own score */
+.ta__tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 10px 10px; }
+.ta__tab {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; padding: 8px 10px 9px; border: 0; border-radius: 12px;
+  background: rgba(255, 255, 255, .55); box-shadow: 0 0 0 1px var(--hair); text-align: left; color: var(--ink); cursor: pointer;
+  transition: background-color .15s ease, box-shadow .15s ease;
+}
+.ta__tab:hover { background: rgba(255, 255, 255, .9); }
+.ta__tab[aria-selected="true"] { background: #fff; box-shadow: 0 0 0 1.5px var(--ink), 0 6px 16px -10px rgba(10, 10, 10, .35); }
+.ta__tk { font: 500 8px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+.ta__ts { display: flex; align-items: baseline; gap: 6px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.ta__ts b { font: 650 18px var(--mono); letter-spacing: -.02em; }
+.ta__ts--wait { font-weight: 500; color: var(--ink-3); height: 22px; align-items: center; }
+.ta__bar { position: relative; display: block; width: 100%; height: 3px; border-radius: 2px; background: rgba(10, 10, 10, .08); }
+.ta__bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 2px; background: var(--ink); transition: width .5s cubic-bezier(.2, .8, .2, 1); }
+.ta__bar::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(10, 10, 10, .3); }
+.ta__tn { font-size: 10px; color: var(--ink-3); white-space: nowrap; }
 .ta--open .ta__chev { transform: rotate(180deg); }
-.ta__meter { position: relative; height: 4px; margin: 0 12px 10px; border-radius: 2px; background: rgba(10, 10, 10, .08); }
-.ta__meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--ink); width: 50%; transition: width .5s cubic-bezier(.2, .8, .2, 1); }
-.ta__meter::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(10, 10, 10, .3); }
 .ta__body { display: none; padding: 0 12px 12px; }
 .ta--open .ta__body { display: block; }
 .ta__line { margin: 0 0 10px; font-size: 12px; color: var(--ink-2); }
@@ -328,7 +340,6 @@ button.ta__head { cursor: pointer; }
 .ta__sk { font: 500 8.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
 .ta__sv { color: var(--ink-2); line-height: 1.35; }
 .ta__foot { margin: 10px 0 0; font-size: 10.5px; line-height: 1.4; color: var(--ink-3); }
-.ta:not(.ta--open) .ta__head + .ta__meter { margin-bottom: 10px; }
 .pk__ta { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 0; padding: 7px 10px; border-radius: 12px; background: rgba(255, 255, 255, .7); box-shadow: 0 0 0 1px var(--hair); font-size: 11.5px; color: var(--ink-2); }
 .pk__tak { font: 500 8.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
 .pk__tav { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }

@@ -260,3 +260,37 @@ export function analyze(candles, opt = {}) {
     limited: n < 50,
   };
 }
+
+/* ---------- two horizons ---------- */
+/* Like DigitalDon's analyzer, ZUUM reads a token on two horizons, each from
+   its own candles whatever the chart shows: the short term from hourly
+   candles (its zones from the last 72 hours), the long term from daily ones
+   (its zones from the whole series). A token too young for its first
+   timeframe is read from the next one. */
+export const HORIZON = {
+  short: { label: 'Short term', span: 'hours to days', tfs: ['1h', '15m'] },
+  long: { label: 'Long term', span: 'weeks to months', tfs: ['1d', '4h'] },
+};
+/* series: { '1h': candles, '1d': candles, ... }; opt as for analyze. */
+export function horizons(series, opt = {}) {
+  const out = {};
+  for (const [k, h] of Object.entries(HORIZON)) {
+    let r = null;
+    for (const tf of h.tfs) {
+      if (!series[tf]) continue;
+      const a = { ...analyze(series[tf], opt), tf };
+      if (a.ok) { r = a; break; }
+      if (!r) r = a;
+    }
+    if (!r) { out[k] = { ok: false, horizon: k, why: 'No candles to read yet.' }; continue; }
+    if (!r.ok) { out[k] = { ...r, horizon: k, why: `Too young for a ${h.label.toLowerCase()} read: ${r.bars} candles, ZUUM reads from ${MIN_BARS}.` }; continue; }
+    let plan;
+    if (k === 'short') plan = r.short;
+    else {
+      const { entry, exit, discovery } = r.long;
+      plan = { entry, exit, discovery, upside: ((exit[0] - entry[1]) / entry[1]) * 100, toTarget: ((exit[0] - r.price) / r.price) * 100 };
+    }
+    out[k] = { ...r, horizon: k, plan };
+  }
+  return out;
+}
