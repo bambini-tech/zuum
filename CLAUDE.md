@@ -37,3 +37,16 @@ for Long Tail (CoinGecko API x Superteam, Analytics, Data & Media track).
 - `npm test` before every push; CI's `checks` must be green to merge.
 - `main` is protected: branches and pull requests only.
 - `npm run probe` checks the live API's limits with the real key.
+
+## Versions and releases
+
+- The version lives in `package.json` (and its lockfile) only. Every version
+  bump gets its section in `CHANGELOG.md` in the same pull request: newest on
+  top, `## [X.Y.Z] - YYYY-MM-DD` with `### Added/Changed/Fixed`, in plain
+  words a user notices. `test/repo.test.mjs` fails without it.
+- Merging a new version to `main` makes CI tag `vX.Y.Z` and publish the
+  release "ZUUM X.Y.Z" with that section as its notes
+  (`.github/workflows/release.yml`, `scripts/release-notes.mjs`). Never tag
+  or release by hand.
+- Only the release workflow writes (`contents: write`, tags and releases
+  only); `ci.yml` stays read-only.
