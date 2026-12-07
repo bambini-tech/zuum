@@ -13,7 +13,7 @@ import { makeCinema } from './cinema.js';
 import { renderWallet } from './wallet.js';
 import { shareCard } from './share.js';
 import { makeLoader, notice } from './loader.js';
-import { analyze } from './ta.js';
+import { horizons, HORIZON, MIN_BARS } from './ta.js';
 import { inside, candlesOf, perCandle, withCandle } from '../lib/inside.js';
 import { candlePath, wantedCandle } from '../lib/link.js';
 
@@ -203,7 +203,7 @@ async function peek(t, at) {
   pk.innerHTML = `<div class="pk__h">${logoHTML(t, 'lg')}<div><div class="pk__s">${esc(t.symbol)}</div><span class="pk__n">${esc(t.name)}</span></div><button class="chip chip--x" data-p="close" aria-label="Close">✕</button></div>`
     + `<div class="pk__p"><b>$${price(t.price)}</b><span class="${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)} 24h</span></div>`
     + `<canvas class="pk__mini" aria-label="${esc(A.tf.toUpperCase())} chart, newest candles"></canvas>`
-    + `<div class="pk__ta" data-f="ta"><span class="pk__tak">TA · ${esc(A.tf.toUpperCase())}</span><span class="pk__tav">Reading…</span></div>`
+    + `<div class="pk__ta" data-f="ta"><span class="pk__tak">TA</span><span class="pk__tav">Reading…</span></div>`
     + `<div class="facts"><div><b>${usd(t.mcap)}</b><i>Market cap</i></div><div><b>${usd(t.liq)}</b><i>Liquidity</i></div><div><b>${usd(t.vol24)}</b><i>Volume 24h</i></div>`
     + `<div><b data-f="age">${age(t.created)}</b><i>Age</i></div><div><b data-f="gt">…</b><i>GT score</i></div><div><b data-f="top10">…</b><i>Top 10 hold</i></div>`
     + `<div><b data-f="holders">…</b><i>Holders</i></div><div><b data-f="mint">…</b><i>Mint auth.</i></div><div><b data-f="freeze">…</b><i>Freeze auth.</i></div></div>`
@@ -226,13 +226,14 @@ async function peek(t, at) {
   // the chart in miniature: the same candles Scan opens with
   const mc = pk.querySelector('.pk__mini');
   const tl = pk.querySelector('[data-f="ta"]');
-  API.ohlcv(mint, A.tf).then(d => {
-    if (A.peek?.mint !== mint) return;
-    if (mc.isConnected && !drawMini(mc, d.candles, A.tf, 60)) mc.remove();
-    const r = taOf(d.candles, t);
-    tl.querySelector('.pk__tav').innerHTML = !r.ok ? 'Too few candles for a read'
-      : `<b>${r.score}</b> ${esc(r.v)}` + (r.short.none ? ' · no short-term range' : ` · entry ${price(r.short.entry[0])}–${price(r.short.entry[1])}`);
-  }).catch(() => { mc.remove(); tl.remove(); });
+  API.ohlcv(mint, A.tf).then(d => { if (A.peek?.mint === mint && mc.isConnected && !drawMini(mc, d.candles, A.tf, 60)) mc.remove(); }).catch(() => mc.remove());
+  // the technical read on both horizons, in one line
+  readHorizons(t).then(r => {
+    if (A.peek?.mint !== mint || !tl.isConnected) return;
+    const one = (k, n) => (r[k].ok ? `${n} <b>${r[k].score}</b> ${esc(r[k].v)}` : `${n} –`);
+    if (!r.short.ok && !r.long.ok) { tl.remove(); return; }
+    tl.querySelector('.pk__tav').innerHTML = `${one('short', 'Short')} · ${one('long', 'Long')}`;
+  });
 }
 function place(at) {
   if (innerWidth < 720) return; // the phone pins it above the sheet (CSS)
@@ -447,7 +448,7 @@ async function openToken(t, push = true, want = null) {
   $('#pop').hidden = false; $('#pop').href = '/t/' + t.mint;
   $('#wstar').setAttribute('aria-pressed', String(store.watching(t.mint)));
   chartEl.classList.remove('off'); cview.hidden = true; wview.hidden = true; cinema.on = false;
-  cstate.hidden = true; A.retry = null; A.ta = null; chart.setTA(null); $('#ta').hidden = true;
+  cstate.hidden = true; A.retry = null; A.ta = null; chart.setTA(null); $('#ta').hidden = true;  // read again after the candles
   const k = wait('Reading the chart', { note: 'CoinGecko is taking longer than usual.', after: 8000 });
   hint.hidden = true; acts.hidden = true;
   if (push) history.pushState({ t: t.mint }, '', '/t/' + t.mint);
@@ -483,75 +484,116 @@ async function switchTf(tf) {
   try {
     const o = await API.ohlcv(A.tok.mint, tf);
     if (n !== A.load || tf !== A.tf) return;
-    A.candles = o.candles || []; countTrades(); chart.set(A.candles, TF[tf], tf); followRings(); setHint(); taRead();
+    A.candles = o.candles || []; countTrades(); chart.set(A.candles, TF[tf], tf); followRings(); setHint(); chart.setTA(taZones());
     cstate.hidden = true; ready(k);
   } catch (e) { if (n === A.load && tf === A.tf) { unwait(k); toast(`The ${tf.toUpperCase()} chart did not load: ${e.message}`); } }
 }
-/* ---------- the technical read ---------- */
-/* The token's 24 h buyers and sellers when ZUUM has them, else the trades it read. */
-function taOf(candles, t) {
+/* ---------- the technical read: two horizons ---------- */
+/* The token's 24 h buyers and sellers when ZUUM has them, else the trades it read;
+   its age from its top pool. */
+function flowOf(t) {
   let buys = t?.buys, sells = t?.sells;
   if (!(buys + sells > 0) && A.tr?.trades?.length && A.tok?.mint === t?.mint) {
     const since = Date.now() - 86_400_000, day = A.tr.trades.filter(x => x.t >= since);
     buys = day.filter(x => x.buy).length; sells = day.length - buys;
   }
   const born = Date.parse(t?.created || ''), ageDays = Number.isFinite(born) ? (Date.now() - born) / 86_400_000 : null;
-  return analyze(candles, { buys, sells, ageDays });
+  return { buys, sells, ageDays };
 }
-function taRead() {
-  const box = $('#ta');
-  if (!A.tok || !A.candles.length) { A.ta = null; chart.setTA(null); box.hidden = true; return; }
-  const r = A.ta = taOf(A.candles, A.tok), on = store.ta;
+/* Both horizons for a token: each reads its own candles (hourly, daily), the
+   next timeframe only when a young token has too few. The chart's own
+   candles are used when they are the ones needed. */
+async function readHorizons(t) {
+  const series = {};
+  const get = tf => (A.tok?.mint === t.mint && tf === A.tf && A.candles.length ? Promise.resolve(A.candles) : API.ohlcv(t.mint, tf).then(d => d.candles || []).catch(() => null));
+  const need = async tfs => { for (const tf of tfs) { const c = await get(tf); if (c) series[tf] = c; if (c && c.length >= MIN_BARS) return; } };
+  await Promise.all([need(HORIZON.short.tfs), need(HORIZON.long.tfs)]);
+  return horizons(series, flowOf(t));
+}
+const hzNow = () => (store.taHz === 'long' ? 'long' : 'short');
+/* the zones of the horizon picked, as the chart draws them */
+function taZones() {
+  const r = A.ta?.[hzNow()];
+  if (!store.ta || !r?.ok || r.plan.none) return null;
+  return hzNow() === 'short'
+    ? { entry: r.plan.entry, exit: r.plan.exit, names: ['ENTRY', 'EXIT'] }
+    : { entry: r.plan.entry, exit: r.plan.exit, names: ['LT ENTRY', 'LT TARGET'], long: true };
+}
+async function taRead() {
+  const box = $('#ta'), on = store.ta, tok = A.tok, n = A.load;
   $('#tabtn').setAttribute('aria-pressed', String(on));
-  box.hidden = !on;
-  if (on) taCard(box, r);
-  chart.setTA(on ? r : null);
-}
-function taCard(box, r) {
-  const open = store.taOpen ?? innerWidth >= 1000, tf = A.tf.toUpperCase();
-  if (!r.ok) {
-    box.innerHTML = `<div class="ta__head"><span class="ta__k">TA · ${tf}</span><span class="ta__v">No read</span></div><p class="ta__foot">${esc(r.why)} Pick a longer timeframe.</p>`;
-    box.classList.add('ta--open'); return;
+  box.hidden = !on || !tok;
+  if (!tok) { A.ta = null; chart.setTA(null); return; }
+  if (!A.ta) {
+    if (on) taCard(box, null);
+    const r = await readHorizons(tok);
+    if (n !== A.load || A.tok !== tok) return;
+    A.ta = r;
   }
-  const S = r.short, L = r.long, p = r.price, rg = (a, b) => `${price(a)} – ${price(b)}`;
-  const where = S.none ? '' : p < S.entry[0] ? `price is ${pct(((S.entry[0] - p) / p) * 100).slice(1)} under it` : p <= S.entry[1] ? 'price is in the zone' : `price is ${pct(((p - S.entry[1]) / S.entry[1]) * 100).slice(1)} above it`;
-  const mark = v => (v == null ? '' : v > 0.1 ? '<span class="ta__m ta__m--u" aria-label="bullish">▲</span>' : v < -0.1 ? '<span class="ta__m ta__m--d" aria-label="bearish">▼</span>' : '<span class="ta__m" aria-label="neutral">•</span>');
-  const R = r.read, bandAt = R.bands == null ? null : R.bands >= 0.8 ? 'near the upper band' : R.bands <= 0.2 ? 'near the lower band' : 'mid-band';
-  const sigs = [
-    ['RSI', R.rsi != null ? R.rsi.toFixed(0) + (R.rsi >= 70 ? ', overbought' : R.rsi <= 30 ? ', oversold' : '') : null, r.sig.rsi],
-    ['Stoch RSI', R.stoch != null ? R.stoch.toFixed(0) : null, r.sig.stoch],
-    ['MACD', R.macd, r.sig.macd],
-    ['Bollinger', bandAt, r.sig.bands],
-    ['Averages', R.ema ? R.ema + (R.cross ? ', ' + R.cross : '') : null, r.sig.ema],
-    ['Trend', R.trendL ? `${R.trendL.v}, ${R.trendL.why}` : null, r.sig.trendL],
-    ['Last 72', R.trendS ? `${R.trendS.v}, ${R.trendS.why}` : null, r.sig.trendS],
-    ['Volume', R.volume != null ? `${R.volume.toFixed(1)}× its recent pace` : null, r.sig.volume],
-    ['Buyers', R.flow != null ? `${Math.round(R.flow * 100)}% of 24 h trades` : null, r.sig.flow],
-    ['Pattern', R.pattern || null, r.sig.pattern],
-    ['Divergence', R.div ? `${R.div} RSI divergence` : null, r.sig.div],
-  ].filter(x => x[1]);
-  box.innerHTML = `<button class="ta__head" aria-expanded="${open}"><span class="ta__k">TA · ${tf}</span><b class="ta__score">${r.score}</b><span class="ta__v">${esc(r.v)}</span><span class="ta__chev" aria-hidden="true">▾</span></button>`
-    + `<div class="ta__meter" role="img" aria-label="Score ${r.score} of 100"><i></i></div>`
-    + `<div class="ta__body"><p class="ta__line">${esc(r.line)}</p>`
-    + `<dl class="ta__zones">`
-    + (S.none
-      ? `<div class="ta__z ta__z--none"><dt>Short term</dt><dd>No trade</dd><small>The last 72 candles move in a ${S.band.toFixed(1)}% band: too narrow to hold one.</small></div>`
-      : `<div class="ta__z"><dt>Entry</dt><dd>${rg(S.entry[0], S.entry[1])}</dd><small>${where}</small></div>`
-      + `<div class="ta__z"><dt>Exit</dt><dd>${rg(S.exit[0], S.exit[1])}</dd><small>+${S.upside.toFixed(1)}% from the entry · reward/risk ${S.rr.toFixed(1)}</small></div>`
-      + `<div class="ta__z"><dt>Invalidation</dt><dd>${price(S.stop)}</dd><small>a close under it ends the setup</small></div>`)
-    + `<div class="ta__z"><dt>Long entry</dt><dd>${rg(L.entry[0], L.entry[1])}</dd><small>the deepest support on this chart</small></div>`
-    + `<div class="ta__z"><dt>Long target</dt><dd>${rg(L.exit[0], L.exit[1])}</dd><small>${L.discovery ? 'nothing overhead: past the chart high' : 'levels where price turned before'}</small></div>`
-    + `</dl><ul class="ta__sig">${sigs.map(([k, v, s]) => `<li>${mark(s)}<span class="ta__sk">${k}</span><span class="ta__sv">${esc(v)}</span></li>`).join('')}</ul>`
-    + `<p class="ta__foot">Read by ZUUM from the ${r.bars} ${tf} candles on this chart${r.limited ? ' (few: a rough read)' : ''}. A read, not advice.</p></div>`;
+  if (on) taCard(box, A.ta);
+  chart.setTA(taZones());
+}
+const mark = v => (v == null ? '' : v > 0.1 ? '<span class="ta__m ta__m--u" aria-label="bullish">▲</span>' : v < -0.1 ? '<span class="ta__m ta__m--d" aria-label="bearish">▼</span>' : '<span class="ta__m" aria-label="neutral">•</span>');
+function taTab(k, r) {
+  const h = HORIZON[k], sel = hzNow() === k, tf = r?.tf ? ' · ' + r.tf.toUpperCase() : '';
+  const fig = !r ? '<span class="ta__ts ta__ts--wait">Reading…</span>'
+    : !r.ok ? '<span class="ta__ts ta__ts--wait">No read yet</span>'
+    : `<span class="ta__ts"><b>${r.score}</b>${esc(r.v)}</span>`;
+  return `<button class="ta__tab" role="tab" data-hz="${k}" aria-selected="${sel}"><span class="ta__tk">${h.label}${tf}</span>${fig}`
+    + `<span class="ta__bar" aria-hidden="true"><i data-s="${r?.ok ? r.score : ''}"></i></span><span class="ta__tn">${h.span}</span></button>`;
+}
+function taCard(box, both) {
+  const open = store.taOpen ?? innerWidth >= 1000, k = hzNow(), r = both?.[k];
+  let body = '';
+  if (!both) body = '<p class="ta__foot">Reading the hourly and daily candles.</p>';
+  else if (!r.ok) body = `<p class="ta__foot">${esc(r.why)}</p>`;
+  else {
+    const P = r.plan, p = r.price, rg = (a, b) => `${price(a)} – ${price(b)}`, unit = { '1h': 'hours', '15m': '15-minute candles', '1d': 'days', '4h': '4-hour candles' }[r.tf];
+    const where = P.none ? '' : p < P.entry[0] ? `price is ${pct(((P.entry[0] - p) / p) * 100).slice(1)} under it` : p <= P.entry[1] ? 'price is in the zone' : `price is ${pct(((p - P.entry[1]) / P.entry[1]) * 100).slice(1)} above it`;
+    const zones = k === 'short'
+      ? (P.none
+        ? `<div class="ta__z ta__z--none"><dt>Trade</dt><dd>None right now</dd><small>The last 72 ${unit} move in a ${P.band.toFixed(1)}% band: too narrow to hold one. See the long term.</small></div>`
+        : `<div class="ta__z"><dt>Entry</dt><dd>${rg(P.entry[0], P.entry[1])}</dd><small>support of the last 72 ${unit} · ${where}</small></div>`
+        + `<div class="ta__z"><dt>Exit</dt><dd>${rg(P.exit[0], P.exit[1])}</dd><small>resistance · +${P.upside.toFixed(1)}% from the entry · reward/risk ${P.rr.toFixed(1)}</small></div>`
+        + `<div class="ta__z"><dt>Invalidation</dt><dd>${price(P.stop)}</dd><small>a close under it ends the setup</small></div>`)
+      : `<div class="ta__z"><dt>Entry</dt><dd>${rg(P.entry[0], P.entry[1])}</dd><small>the deepest support in ${r.bars} ${unit} · ${where}</small></div>`
+        + `<div class="ta__z"><dt>Target</dt><dd>${rg(P.exit[0], P.exit[1])}</dd><small>${P.discovery ? 'nothing overhead: past the chart high' : 'levels where price turned before'} · ${pct(P.toTarget)} from today</small></div>`;
+    const R = r.read, bandAt = R.bands == null ? null : R.bands >= 0.8 ? 'near the upper band' : R.bands <= 0.2 ? 'near the lower band' : 'mid-band';
+    const sigs = [
+      ['Trend', R.trendL ? `${R.trendL.v}, ${R.trendL.why}` : null, r.sig.trendL],
+      ['Recent', R.trendS ? `${R.trendS.v}, ${R.trendS.why}` : null, r.sig.trendS],
+      ['RSI', R.rsi != null ? R.rsi.toFixed(0) + (R.rsi >= 70 ? ', overbought' : R.rsi <= 30 ? ', oversold' : '') : null, r.sig.rsi],
+      ['Stoch RSI', R.stoch != null ? R.stoch.toFixed(0) : null, r.sig.stoch],
+      ['MACD', R.macd, r.sig.macd],
+      ['Bollinger', bandAt, r.sig.bands],
+      ['Averages', R.ema ? R.ema + (R.cross ? ', ' + R.cross : '') : null, r.sig.ema],
+      ['Volume', R.volume != null ? `${R.volume.toFixed(1)}× its recent pace` : null, r.sig.volume],
+      ['Buyers', R.flow != null ? `${Math.round(R.flow * 100)}% of 24 h trades` : null, r.sig.flow],
+      ['Pattern', R.pattern || null, r.sig.pattern],
+      ['Divergence', R.div ? `${R.div} RSI divergence` : null, r.sig.div],
+    ].filter(x => x[1]);
+    body = `<p class="ta__line">${esc(r.line)}</p><dl class="ta__zones">${zones}</dl>`
+      + `<ul class="ta__sig">${sigs.map(([n, v, s]) => `<li>${mark(s)}<span class="ta__sk">${n}</span><span class="ta__sv">${esc(v)}</span></li>`).join('')}</ul>`
+      + `<p class="ta__foot">Read by ZUUM from the last ${r.bars} ${r.tf.toUpperCase()} candles${r.limited ? ' (few: a rough read)' : ''}, whatever timeframe the chart shows. A read, not advice.</p>`;
+  }
+  box.innerHTML = `<button class="ta__head" aria-expanded="${open}"><span class="ta__k">Technical read</span><span class="ta__chev" aria-hidden="true">▾</span></button>`
+    + `<div class="ta__tabs" role="tablist" aria-label="Horizon">${taTab('short', both?.short)}${taTab('long', both?.long)}</div>`
+    + `<div class="ta__body">${body}</div>`;
   box.classList.toggle('ta--open', open);
-  box.querySelector('.ta__meter i').style.width = r.score + '%';
+  for (const i of box.querySelectorAll('.ta__bar i')) i.style.width = (i.dataset.s === '' ? 0 : +i.dataset.s) + '%';
 }
 $('#ta').addEventListener('click', e => {
-  const h = e.target.closest('.ta__head'); if (!h || h.tagName !== 'BUTTON') return;
+  const tab = e.target.closest('[data-hz]');
+  if (tab) {
+    store.setTaHz(tab.dataset.hz);
+    if (!$('#ta').classList.contains('ta--open')) store.setTaOpen(true);
+    taRead(); return;
+  }
+  const h = e.target.closest('.ta__head'); if (!h) return;
   const open = !$('#ta').classList.contains('ta--open'); store.setTaOpen(open);
   $('#ta').classList.toggle('ta--open', open); h.setAttribute('aria-expanded', String(open));
 });
-$('#tabtn').addEventListener('click', () => { store.setTa(!store.ta); taRead(); toast(store.ta ? 'Technical read on: score, entry and exit zones.' : 'Technical read off.'); });
+$('#tabtn').addEventListener('click', () => { store.setTa(!store.ta); taRead(); toast(store.ta ? 'Technical read on: short and long term, with their zones.' : 'Technical read off.'); });
 
 $('#tfs').addEventListener('click', e => { const b = e.target.closest('[data-tf]'); if (b) switchTf(b.dataset.tf); });
 $('#zi').addEventListener('click', () => { if (A.view === 'candle') cinema.zoom(0.3); else chart.zoom(-1); });

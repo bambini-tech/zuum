@@ -3,6 +3,21 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.13.0] - 2026-12-07
+
+### Changed
+- The technical read has two horizons side by side, each with its own score,
+  verdict and zones:
+  - **Short term** (hours to days), read from hourly candles: an entry zone,
+    an exit zone, reward against risk and the price that ends the setup.
+  - **Long term** (weeks to months), read from daily candles: an entry at
+    the deepest support and a target where price turned before.
+- Pick a horizon and its zones are drawn on the chart, whatever timeframe it
+  shows. The read no longer changes when you switch timeframes.
+- The token card shows both scores in one line.
+- A token too young for daily candles is read from 4-hour ones, and one too
+  young for hourly candles from 15-minute ones.
+
 ## [0.12.0] - 2026-12-06
 
 ### Added

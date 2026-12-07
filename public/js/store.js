@@ -71,4 +71,6 @@ export const store = {
   setTa(on) { S.ta = !!on; save(); },
   get taOpen() { return typeof S.taOpen === 'boolean' ? S.taOpen : null; },
   setTaOpen(v) { S.taOpen = !!v; save(); },
+  get taHz() { return S.taHz === 'long' ? 'long' : 'short'; },
+  setTaHz(k) { S.taHz = k === 'long' ? 'long' : 'short'; save(); },
 };

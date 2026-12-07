@@ -30,7 +30,7 @@ export function makeChart(cv, opt) {
       g.fillStyle = 'rgba(10,10,10,.42)'; g.fillText(price(p), pw + 10, yy);
     }
     // the technical read's zones: entry at support, exit at resistance
-    if (S.ta?.ok && !S.ta.short.none) zones(g, S.ta.short, y, pw, yh);
+    if (S.ta) zones(g, S.ta, y, pw, yh);
     const halo = (i, strong) => {
       const d = c[i], X = x(i), p = Math.max(5, Math.min(10, bw * 0.25)), y0 = y(d[2]) - p, y1 = y(d[3]) + p;
       g.fillStyle = strong ? 'rgba(255,255,255,.82)' : 'rgba(255,255,255,.55)'; g.strokeStyle = strong ? 'rgba(10,10,10,.6)' : 'rgba(10,10,10,.16)'; g.lineWidth = strong ? 1.5 : 1;
@@ -84,13 +84,14 @@ export function makeChart(cv, opt) {
      that is off the screen leaves a pill at the edge it lies beyond. */
   function zones(g, z, y, pw, yh) {
     const top = PT, bot = PT + yh, out = [];
-    for (const [name, lo, hi] of [['ENTRY', z.entry[0], z.entry[1]], ['EXIT', z.exit[0], z.exit[1]]]) {
+    for (const [name, lo, hi, first] of [[z.names[0], z.entry[0], z.entry[1], true], [z.names[1], z.exit[0], z.exit[1], false]]) {
       const y0 = y(hi), y1 = y(lo);
       if (y1 < top) { out.push([name + ' ↑ ' + price(lo), top + 12]); continue; }
       if (y0 > bot) { out.push([name + ' ↓ ' + price(hi), bot - 12]); continue; }
       const a = Math.max(top, y0), b = Math.min(bot, y1);
-      g.fillStyle = name === 'ENTRY' ? 'rgba(10,10,10,.055)' : 'rgba(10,10,10,.035)'; g.fillRect(0, a, pw, Math.max(2, b - a));
-      g.strokeStyle = 'rgba(10,10,10,.32)'; g.lineWidth = 1; g.setLineDash(name === 'ENTRY' ? [5, 4] : [1.5, 3.5]);
+      // the long term reads lighter, with longer dashes
+      g.fillStyle = first ? (z.long ? 'rgba(10,10,10,.04)' : 'rgba(10,10,10,.055)') : (z.long ? 'rgba(10,10,10,.025)' : 'rgba(10,10,10,.035)'); g.fillRect(0, a, pw, Math.max(2, b - a));
+      g.strokeStyle = 'rgba(10,10,10,.32)'; g.lineWidth = 1; g.setLineDash(z.long ? (first ? [10, 5] : [2, 5]) : first ? [5, 4] : [1.5, 3.5]);
       for (const yy of [y0, y1]) if (yy >= top && yy <= bot) { g.beginPath(); g.moveTo(0, Math.round(yy) + 0.5); g.lineTo(pw, Math.round(yy) + 0.5); g.stroke(); }
       g.setLineDash([]);
       out.push([`${name} ${price(lo)} – ${price(hi)}`, Math.max(top + 12, Math.min(bot - 12, (a + b) / 2))]);

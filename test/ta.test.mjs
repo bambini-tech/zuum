@@ -82,3 +82,26 @@ test('the same candles always read the same', () => {
   const c = series(wave(180, 0.02, 0.15, 30, 0.002), i => 500 + (i % 7) * 90);
   assert.deepEqual(analyze(c, { buys: 10, sells: 12, ageDays: 20 }), analyze(c, { buys: 10, sells: 12, ageDays: 20 }));
 });
+
+test('two horizons: short from hourly candles, long from daily, each with its own score', async () => {
+  const { horizons } = await import('../public/js/ta.js');
+  const hourly = series(wave(200, 1, 0.12, 24)), daily = series(wave(200, 1, 0.5, 60, 0.004));
+  const r = horizons({ '1h': hourly, '1d': daily }, { buys: 50, sells: 50 });
+  assert.equal(r.short.ok, true); assert.equal(r.short.tf, '1h'); assert.equal(r.short.horizon, 'short');
+  assert.equal(r.long.ok, true); assert.equal(r.long.tf, '1d'); assert.equal(r.long.horizon, 'long');
+  assert.deepEqual(r.short.plan, analyze(hourly, { buys: 50, sells: 50 }).short);
+  const L = r.long.plan;
+  assert.ok(L.entry[0] < L.entry[1] && L.entry[1] < L.exit[0] && L.exit[0] < L.exit[1]);
+  assert.ok(L.exit[0] > r.long.price && L.toTarget > 0 && L.upside > 0);
+  assert.ok(Number.isInteger(r.short.score) && Number.isInteger(r.long.score));
+});
+
+test('two horizons: a young token falls back to the next timeframe, or says it is too young', async () => {
+  const { horizons } = await import('../public/js/ta.js');
+  const young = series(wave(9, 1, 0.1, 4)), fourH = series(wave(60, 1, 0.2, 12));
+  const r = horizons({ '1h': young, '15m': series(wave(120, 1, 0.08, 20)), '1d': young, '4h': fourH });
+  assert.equal(r.short.tf, '15m'); assert.equal(r.long.tf, '4h'); assert.equal(r.long.ok, true);
+  const t = horizons({ '1d': young, '4h': series(wave(10, 1, 0.1, 4)) });
+  assert.equal(t.long.ok, false); assert.match(t.long.why, /Too young for a long term read: 9 candles/);
+  assert.equal(t.short.ok, false); assert.match(t.short.why, /No candles/);
+});

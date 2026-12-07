@@ -42,30 +42,35 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
    - **Pulse** reads the picked list as a whole: its 24 h volume and
      liquidity, how many tokens are up or down on the day, buys against
      sells, and its biggest move, most turnover and youngest pool.
-2. **Check the token.** Its card shows the price, the chart in miniature, its technical read in one line,
+2. **Check the token.** Its card shows the price, the chart in miniature, its short- and long-term scores in one line,
    market cap, liquidity, volume, age, holders, GT score, the share held by the top 10 holders, and whether the
    mint and freeze authorities are still active.
 3. **Scan.** The chart opens in a glass window. It works like any chart:
    scroll to zoom, drag to pan, pinch on a phone, 1M / 5M / 15M / 1H / 4H /
    1D. The window takes on the token's colours, read from its logo.
-   **The technical read** (TA, on by default) sits beside the chart:
-   - a score from 0 to 100 and its verdict, weighted from eleven signals
-     (RSI, Stoch RSI, MACD, Bollinger bands, EMA 20/50/200 and their
-     crosses, the long and short trend, volume pace, 24 h buyers against
-     sellers, chart patterns, RSI divergence). A young token is read more
-     from its flow, an old one more from its chart;
-   - an **entry zone** at the nearest support and an **exit zone** at the
-     nearest resistance of the last 72 candles, drawn on the chart, with the
-     upside, reward against risk and the price that invalidates the setup.
-     Where the range is under 3 %, it says there is no short-term trade
-     rather than invent one;
-   - a **long-term** entry at the deepest support and targets at the levels
-     where price turned before (past the chart high when nothing is
-     overhead).
+   **The technical read** (TA, on by default) sits beside the chart, on two
+   horizons side by side, like DigitalDon's analyzer. Each has its own
+   score from 0 to 100 and verdict, and its own zones:
+   - **Short term** (hours to days), read from hourly candles: an **entry
+     zone** at the nearest support and an **exit zone** at the nearest
+     resistance of the last 72 hours, with the upside, reward against risk
+     and the price that invalidates the setup. Where that range is under
+     3 %, it says there is no short-term trade rather than invent one.
+   - **Long term** (weeks to months), read from daily candles: an entry at
+     the deepest support of the series and a target at the levels where
+     price turned before (past the chart high when nothing is overhead).
+
+   Pick a horizon and its zones are drawn on the chart, whatever timeframe
+   it shows. Each score is weighted from eleven signals (RSI, Stoch RSI,
+   MACD, Bollinger bands, EMA 20/50/200 and their crosses, the long and
+   recent trend, volume pace, 24 h buyers against sellers, chart patterns,
+   RSI divergence); a young token is read more from its flow, an old one
+   more from its chart. A token too young for daily candles is read from
+   4H ones, one too young for hourly from 15M.
 
    ZUUM's own engine (`public/js/ta.js`), written for ZUUM from scratch and
-   tested in `test/ta.test.mjs`. It reads the candles already on screen,
-   so it costs no extra CoinGecko call. A read, not advice.
+   tested in `test/ta.test.mjs`. It reads the same cached candles the chart
+   uses. A read, not advice.
 4. **Anchor a candle and scroll in.** A click picks one candle, its body and
    wicks only. Scrolling in then closes in on that candle, and past the last
    step it opens. In a hurry: double-click a candle, press Enter, tap **Open
