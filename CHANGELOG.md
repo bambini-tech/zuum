@@ -3,6 +3,17 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.16.0] - 2026-12-07
+
+### Added
+- Scroll in over a tower of the candle city: it anchors, the city zooms
+  toward it, and the candle opens in 3D, the same gesture as on a chart.
+  Scrolling out, or stopping halfway, lets the city spring back.
+- While the home page loads, the DigitalDon mark fills in the middle and
+  says what is being read right now: the pools, the hourly candles (12 of
+  30 pools) and the trades of the biggest candles. The figure is the real
+  progress of the build.
+
 ## [0.15.0] - 2026-12-07
 
 ### Added

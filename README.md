@@ -34,9 +34,14 @@ Live at [zuum.digitaldon.net](https://zuum.digitaldon.net).
      anyone clicks: their hover card already says who moved them ("3 wallets did
      57% of the buying"), with CoinGecko's names for the wallets, and boats
      on the water mark trades over $10K.
-   - Hover or click a tower and the token card opens, with one more button
-     on top: **Zuum into the candle** opens the chart straight into that
-     candle in 3D. **Open chart** opens the chart as before.
+   - Hover a tower and scroll in: it anchors, the city zooms toward it,
+     and the candle opens in 3D, as a candle on the chart does.
+   - Click a tower and the token card opens, with one more button on top:
+     **Zuum into the candle** opens the chart straight into that candle in
+     3D. **Open chart** opens the chart as before.
+   - While a build runs, the DigitalDon mark fills in the middle and says
+     which step the server is on (the pools, the hourly candles, the trades
+     of the biggest candles), with the real progress.
    - The line under the city says what it was built from (pools, charts,
      trades read). Click it for the CoinGecko endpoints behind each step.
    - **Skyline / Field** at the top right switches to the bubble field

@@ -80,7 +80,9 @@ test('buildCity says what it read, and drops a pool whose chart failed', async (
     candle: async () => ({ trades: [{ wallet: 'W1aaaaaaaaaaaaaaaa', usd: 40_000, buy: true, t: t + 1000, price: 1.05, tx: 'x' }], complete: true }),
     top: async () => ({}),
   };
-  const city = await buildCity(src, NOW);
+  const steps = [];
+  const city = await buildCity({ ...src, step: (st, n, of) => steps.push(`${st} ${n}/${of}`) }, NOW);
+  assert.deepEqual(steps, ['pools 0/0', 'candles 0/3', 'candles 1/3', 'candles 2/3', 'candles 3/3', 'trades 0/2', 'trades 1/2', 'trades 2/2', 'done 0/0']);
   assert.equal(city.towers.length, 2);
   assert.deepEqual(city.src, { lists: [{ kind: 'trending', n: 2 }, { kind: 'longtail', n: 1 }], pools: 3, ohlcv: 2, stars: 2, trades: 2, wallets: 2 });
   assert.ok(city.towers.every(x => x.star && x.star.n === 1));

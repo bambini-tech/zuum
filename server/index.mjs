@@ -112,6 +112,9 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
           return json(res, 200, { demo: config.demo, ...(await api.field(k)) }, 30);
         }
         case 'city':
+          // /api/city/progress: where a build is, polled by the page's loader while it waits
+          if (arg === 'progress') return json(res, 200, api.cityProgress());
+          if (arg) return json(res, 404, { error: 'Not found.' });
           return json(res, 200, { demo: config.demo, ...(await api.city()) }, 60);
         case 'search': {
           const q = String(url.searchParams.get('q') || '').trim().slice(0, 64);
