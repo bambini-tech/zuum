@@ -3,6 +3,26 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.14.0] - 2026-12-07
+
+### Added
+- A route: every place you visit (the home page, a chart, a candle, a
+  wallet) is one step. The route pill in the top bar shows where you are and
+  where you came from; click a step and that place comes back as you left
+  it. The browser's back and forward buttons walk the same steps.
+- The wallet scan fills a large screen:
+  - the 3D stack beside the figures;
+  - a ring of where the value sits;
+  - the best and worst open positions;
+  - the holdings as cards with value, share and PnL, sorted by value or by
+    PnL, twelve at first and all on request;
+  - the latest swaps in two columns.
+
+### Fixed
+- Closing a wallet you opened from a candle takes you back to that candle,
+  not to the home page. The close button says so.
+- Back from a wallet scan returns to the candle it was opened from.
+
 ## [0.13.0] - 2026-12-07
 
 ### Changed

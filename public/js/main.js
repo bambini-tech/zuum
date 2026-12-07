@@ -16,6 +16,7 @@ import { makeLoader, notice } from './loader.js';
 import { horizons, HORIZON, MIN_BARS } from './ta.js';
 import { inside, candlesOf, perCandle, withCandle } from '../lib/inside.js';
 import { candlePath, wantedCandle } from '../lib/link.js';
+import { createRoute } from '../lib/route.js';
 
 const TF = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 const A = {
@@ -347,9 +348,9 @@ const cinema = makeCinema(cview, {
   onScan: a => openWallet(a, 'candle'),
   prepare: (i, d) => prepare(i, d),
   retry: i => { const c = A.candles[i]; if (c) A.fail.delete(deepKey(c)); A.memo.clear(); fillIn(i); if (cinema.on) cinema.refresh(); },
-  onStep: i => { chart.state.anchor = i; crumbs(); here(i); fillIn(i); },
+  onStep: i => { chart.state.anchor = i; crumbs(); here(i); placeAt(true); fillIn(i); },
   onShare: () => openShare(),
-  onExit: () => { here(null); cview.hidden = true; chartEl.classList.remove('off'); A.view = 'chart'; chart.anchorAt(cinema.i); setHint(); crumbs(); },
+  onExit: () => { here(null); cview.hidden = true; chartEl.classList.remove('off'); A.view = 'chart'; chart.anchorAt(cinema.i); setHint(); crumbs(); placeAt(); },
 });
 function resOf(i) {
   const c = A.candles[i]; if (!c || !A.tr) return null;
@@ -415,6 +416,9 @@ function crumbs() {
   }
   if (A.view === 'wallet') parts.push(`<b>${esc(store.nick(A.wallet) || 'Wallet ' + short(A.wallet))}</b>`);
   el.innerHTML = parts.join('<span aria-hidden="true">›</span>');
+  // ✕ on a wallet opened from a chart or a candle closes the wallet only
+  const x = $('#wclose'), lay = A.view === 'wallet' && A.back && A.tok;
+  x.setAttribute('aria-label', lay ? 'Close the wallet' : 'Close the window'); x.title = lay ? 'Back to the ' + (A.back === 'candle' ? 'candle' : 'chart') : 'Close';
 }
 $('#win').addEventListener('click', e => {
   const c = e.target.closest('[data-c]'); if (!c) return;
@@ -438,7 +442,7 @@ async function tintFor(t) {
   if (A.tok?.mint === want || (!A.tok && !want)) water.tint(hue);
 }
 
-async function openToken(t, push = true, want = null) {
+async function openToken(t, want = null) {
   const n = ++A.load;
   A.tok = { ...t }; A.view = 'chart'; A.back = null; A.wallet = null; A.candles = []; A.tr = null; A.top = {}; A.counts = []; A.memo.clear(); A.deep.clear(); A.fail.clear();
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
@@ -451,10 +455,10 @@ async function openToken(t, push = true, want = null) {
   cstate.hidden = true; A.retry = null; A.ta = null; chart.setTA(null); $('#ta').hidden = true;  // read again after the candles
   const k = wait('Reading the chart', { note: 'CoinGecko is taking longer than usual.', after: 8000 });
   hint.hidden = true; acts.hidden = true;
-  if (push) history.pushState({ t: t.mint }, '', '/t/' + t.mint);
+  if (!want) placeAt();  // a link to a candle marks its step once the candle is open
   document.title = `${t.symbol || 'Token'} · ZUUM`;
   tintFor(A.tok);
-  API.token(t.mint).then(d => { if (n !== A.load || !d) return; const got = Object.fromEntries(Object.entries(d).filter(([, v]) => v != null)); A.tok = { ...A.tok, ...got, mint: A.tok.mint, logo: A.tok.logo || d.logo }; trail(); tape(A.tok); store.seen(A.tok); side(); if (!t.logo && d.logo) tintFor(A.tok); }).catch(() => { if (n === A.load) store.seen(A.tok), side(); });
+  API.token(t.mint).then(d => { if (n !== A.load || !d) return; const got = Object.fromEntries(Object.entries(d).filter(([, v]) => v != null)); A.tok = { ...A.tok, ...got, mint: A.tok.mint, logo: A.tok.logo || d.logo }; trail(); tape(A.tok); store.seen(A.tok); side(); relabel(); if (!t.logo && d.logo) tintFor(A.tok); }).catch(() => { if (n === A.load) store.seen(A.tok), side(); });
   try {
     const [o, tr] = await Promise.all([API.ohlcv(t.mint, A.tf), API.trades(t.mint).catch(e => ({ error: e.message, trades: [] }))]);
     if (n !== A.load) return;
@@ -468,11 +472,11 @@ async function openToken(t, push = true, want = null) {
     if (want?.at != null) {
       // a shared link: straight into its candle, once the labels are in
       const i = A.candles.findIndex(c => c[0] === want.at);
-      if (i < 0) { toast('That candle is not on this chart any more.'); here(null); }
+      if (i < 0) { toast('That candle is not on this chart any more.'); here(null); placeAt(true); }
       else { await top; if (n === A.load) { chart.anchorAt(i); openCandle(i, null); } }
     }
   } catch (e) {
-    if (n === A.load) { unwait(k); chartState('The chart did not load', e.message, () => openToken(A.tok, false, want)); }
+    if (n === A.load) { unwait(k); chartState('The chart did not load', e.message, () => openToken(A.tok, want)); }
   }
 }
 async function switchTf(tf) {
@@ -599,7 +603,7 @@ $('#tfs').addEventListener('click', e => { const b = e.target.closest('[data-tf]
 $('#zi').addEventListener('click', () => { if (A.view === 'candle') cinema.zoom(0.3); else chart.zoom(-1); });
 $('#zo').addEventListener('click', () => { if (A.view === 'candle') cinema.zoom(-0.3); else chart.zoom(1); });
 $('#wstar').addEventListener('click', () => { if (!A.tok) return; const on = store.toggleWatch(A.tok); $('#wstar').setAttribute('aria-pressed', String(on)); side(); toast(on ? `${A.tok.symbol} is on your watchlist.` : `${A.tok.symbol} left your watchlist.`); });
-$('#wclose').addEventListener('click', () => closeWin());
+$('#wclose').addEventListener('click', () => (A.view === 'wallet' && A.back && A.tok ? walletBack() : closeWin()));
 $('#openc').addEventListener('click', () => chart.open());
 $('#busiest').addEventListener('click', () => {
   const i = busiest(); if (i < 0) return;
@@ -628,7 +632,7 @@ async function openCandle(i, rect) {
   }
   if (!res.n) { toast(res.state === 'all' ? 'CoinGecko has no trades on record for this candle.' : 'No trades held for this candle.'); return; }
   A.view = 'candle'; chartEl.classList.add('off'); cview.hidden = false; wview.hidden = true; hint.hidden = true;
-  cinema.open(i, rect); crumbs(); here(i);
+  cinema.open(i, rect); crumbs(); here(i); placeAt();
   // its neighbours, so ‹ › step straight into full candles
   for (const j of [i - 1, i + 1]) if (needsRead(j)) readCandle(j).catch(() => {});
 }
@@ -644,7 +648,6 @@ function here(i) {
   if (!A.tok) return;
   const url = i == null || !A.candles[i] ? '/t/' + A.tok.mint : candleUrl(i);
   $('#pop').href = url;
-  if (location.pathname + location.search !== url && /^\/t\//.test(location.pathname)) history.replaceState(history.state, '', url);
 }
 function backToChart() {
   if (A.view === 'candle') { cinema.close(); return; }
@@ -654,18 +657,18 @@ function forceChart() {
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
   wview.hidden = true; cview.hidden = true; cinema.on = false; chartEl.classList.remove('off');
   if (A.view === 'wallet') { turn++; WL.hide(); }
-  A.view = 'chart'; hint.hidden = false; tbar(true); chart.draw(); setHint(); crumbs();
+  A.view = 'chart'; hint.hidden = false; tbar(true); chart.draw(); setHint(); crumbs(); placeAt();
 }
 function closeWin() {
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
   A.load++; turn++; WL.hide(); A.tok = null; A.view = 'home'; cinema.on = false; win.hidden = true; document.body.classList.remove('win-open');
   water.tint(null); document.title = 'ZUUM by DigitalDon';
-  if (location.pathname !== '/') history.pushState({}, '', '/');
+  placeAt();
 }
 function tbar(on) { for (const s of ['#tfs', '#zi', '#zo', '#wstar', '#pop', '#tabtn']) $(s).hidden = !on || !A.tok; }
 
 /* ---------- the wallet scan ---------- */
-async function openWallet(addr, back, push = true) {
+async function openWallet(addr, back) {
   const n = ++A.load;
   if (!A.tok) back = null;
   A.wallet = addr; A.back = back; A.view = 'wallet';
@@ -674,8 +677,7 @@ async function openWallet(addr, back, push = true) {
   chartEl.classList.add('off'); cview.hidden = true; cinema.on = back === 'candle' ? cinema.on : false; hint.hidden = true;
   wview.hidden = false; wview.replaceChildren(); A.retry = null;
   const k = wait('Scanning the wallet', { note: 'A wallet with many holdings takes a little longer.', after: 6000 });
-  crumbs();
-  if (push && !back) history.pushState({ w: addr }, '', '/w/' + addr);
+  crumbs(); placeAt();
   if (!back) document.title = `${store.nick(addr) || 'Wallet ' + short(addr)} · ZUUM`;
   try {
     const w = await API.wallet(addr);
@@ -696,7 +698,7 @@ async function openWallet(addr, back, push = true) {
     if (n !== A.load) return;
     unwait(k);
     wview.innerHTML = `<div class="wstate">${notice('The wallet scan did not finish', e.message, 'Try again')}</div>`;
-    A.retry = () => openWallet(addr, back, false);
+    A.retry = () => openWallet(addr, back);
   }
 }
 function openHolding(mint, w) {
@@ -705,7 +707,7 @@ function openHolding(mint, w) {
 }
 function walletBack() {
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
-  if (A.back === 'candle') { turn++; WL.hide(); A.view = 'candle'; wview.hidden = true; cview.hidden = false; cinema.on = true; tbar(true); crumbs(); return; }
+  if (A.back === 'candle') { turn++; WL.hide(); A.view = 'candle'; wview.hidden = true; cview.hidden = false; cinema.on = true; tbar(true); crumbs(); placeAt(); return; }
   if (A.back === 'chart' || A.tok) { backToChart(); return; }
   closeWin();
 }
@@ -768,18 +770,111 @@ document.addEventListener('keydown', e => {
   if (A.view === 'chart' && (e.key === '+' || e.key === '=' || e.key === '-')) chart.zoom(e.key === '-' ? 1 : -1);
   if (A.view === 'chart' && e.key === 'Enter' && chart.anchor != null && !e.target.closest('button, a')) { e.preventDefault(); chart.open(); }
 });
-function route(push) {
+const tokFor = (mint, also = {}) => A.items.find(x => x.mint === mint) || store.watch.find(x => x.mint === mint) || store.recent.find(x => x.mint === mint) || { mint, symbol: '', name: '', ...also };
+function route() {
   const m = location.pathname.match(/^\/(t|w)\/([1-9A-HJ-NP-Za-km-z]{32,44})\/?$/);
-  if (!m) { if (!win.hidden) closeWin(); return; }
+  if (!m) { if (!win.hidden) closeWin(); else placeAt(); return; }
   if (m[1] === 't') {
-    const t = A.items.find(x => x.mint === m[2]) || store.watch.find(x => x.mint === m[2]) || store.recent.find(x => x.mint === m[2]) || { mint: m[2], symbol: '', name: '' };
     const w = wantedCandle(location.search);
     if (w.tf) A.tf = w.tf;
-    openToken(t, push, w.at ? { at: w.at } : null);
+    openToken(tokFor(m[2]), w.at ? { at: w.at } : null);
   }
-  else openWallet(m[2], null, push);
+  else openWallet(m[2], null);
 }
-addEventListener('popstate', () => route(false));
+
+/* ---------- the route: every place visited, one history step each ----------
+   Back, forward and the route pill go through the browser's own history, and
+   a step puts its place back as it was left: a candle reopens, a wallet
+   opened from a candle closes back onto it. A reload starts a new route. */
+const way = createRoute();
+const stamp = (at, tf) => new Date(at).toLocaleString([], tf === '1d' ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+function placeNow() {
+  // home keeps the query it was opened with (a campaign tag, ?e2e)
+  if (win.hidden || A.view === 'home') return { kind: 'home', url: location.pathname === '/' ? '/' + location.search : '/', label: 'Home' };
+  if (A.view === 'wallet') {
+    const c = A.back === 'candle' && A.tok ? A.candles[cinema.i] : null;
+    return { kind: 'wallet', url: '/w/' + A.wallet, addr: A.wallet, label: short(A.wallet), ctx: A.back && A.tok ? { from: A.back, mint: A.tok.mint, at: c?.[0] ?? null } : null };
+  }
+  const t = A.tok, sym = t.symbol || short(t.mint), base = { mint: t.mint, sym: t.symbol || '', logo: t.logo || '' };
+  const c = A.view === 'candle' ? A.candles[cinema.i] : null;
+  if (c) return { ...base, kind: 'candle', url: candlePath(t.mint, A.tf, c[0]), tf: A.tf, at: c[0], label: `${A.tf.toUpperCase()} · ${stamp(c[0], A.tf)}`, title: `${sym} candle, ${A.tf.toUpperCase()} · ${stamp(c[0], A.tf)}` };
+  return { ...base, kind: 'token', url: '/t/' + t.mint, label: sym };
+}
+/* Note the place on screen. A place reached by back or forward is already in
+   the history; the way you came is walked back rather than added again. */
+function placeAt(replace = false) {
+  const p = placeNow(), url = location.pathname + location.search, z = history.state?.z;
+  if (url === p.url && way.here && way.here.z === z) way.replace(p);
+  else if (url === p.url) history.replaceState({ z: way.push(p).z }, '', p.url);
+  else if (replace) history.replaceState({ z: way.replace(p).z }, '', p.url);
+  else if (way.prev()?.url === p.url) { history.back(); return; }
+  else if (way.next()?.url === p.url) { history.forward(); return; }
+  else history.pushState({ z: way.push(p).z }, '', p.url);
+  pill();
+}
+/* a name or logo that arrived after its step was written */
+function relabel() { const p = placeNow(); if (way.here?.url === p.url && location.pathname + location.search === p.url) { way.replace(p); pill(); } }
+/* put a step's place back on screen, reusing what is already loaded */
+function restore(s) {
+  if (s.kind === 'home') { if (!win.hidden) closeWin(); return; }
+  if (s.kind === 'wallet') {
+    if (A.view === 'wallet' && A.wallet === s.addr) return;
+    const ctx = s.ctx, own = ctx && A.tok?.mint === ctx.mint && A.candles.length && A.view !== 'wallet';
+    openWallet(s.addr, own ? (A.view === 'candle' && ctx.from === 'candle' ? 'candle' : 'chart') : null);
+    return;
+  }
+  const held = A.tok?.mint === s.mint && A.candles.length > 0;
+  if (s.kind === 'token') {
+    if (!held) { openToken(tokFor(s.mint, { symbol: s.sym, logo: s.logo })); return; }
+    if (A.view === 'candle') cinema.close();
+    else if (A.view === 'wallet') forceChart();
+    return;
+  }
+  const i = held && A.tf === s.tf ? A.candles.findIndex(c => c[0] === s.at) : -1;
+  if (i < 0 || (A.view === 'candle' && cinema.i !== i)) { A.tf = s.tf; openToken(tokFor(s.mint, { symbol: s.sym, logo: s.logo }), { at: s.at }); return; }
+  if (A.view === 'wallet' && A.back === 'candle' && cinema.i === i) { walletBack(); return; }
+  if (A.view === 'wallet') forceChart();
+  if (A.view === 'chart') { chart.anchorAt(i); openCandle(i, null); }
+}
+addEventListener('popstate', e => {
+  const z = e.state?.z, s = z != null ? way.moveTo(z) : null;
+  if (s) restore(s); else { way.restart(); route(); }
+  pill();
+});
+
+/* The route pill, in the band: where you are, the steps before it and the
+   one after; the rest fold into a count. Opened, it lists the whole way. */
+const rp = $('#route');
+function pill() {
+  const S = way.steps, show = S.length > 1;
+  rp.hidden = !show; if (!show) { rp.classList.remove('route--open'); return; }
+  const open = rp.classList.contains('route--open'), w = way.window(1), a = open ? 0 : w.from, b = open ? S.length - 1 : w.to;
+  const markOf = s => s.kind === 'wallet' ? '<i class="route__w" aria-hidden="true">◇</i>'
+    : s.kind === 'home' ? '<svg class="route__h" aria-hidden="true"><use href="#ddm"/></svg>'
+      : `<span class="route__lg${s.kind === 'candle' ? ' route__lg--c' : ''}">${logoHTML({ symbol: s.sym || '?', logo: s.logo }, 'xs')}</span>`;
+  const nameOf = s => s.kind === 'wallet' ? store.nick(s.addr) || s.label : s.label;
+  const more = (n, side) => n ? `<button type="button" class="route__more" data-more aria-label="${n} more step${n > 1 ? 's' : ''}: show the whole route">${side === 'l' ? '+' + n : n + '+'}</button>` : '';
+  let h = '<span class="route__k" aria-hidden="true">Route</span>' + (open ? '' : more(w.left, 'l')) + '<div class="route__v">';
+  for (let k = a; k <= b; k++) {
+    const s = S[k], cls = k === way.at ? ' is-here' : k === way.at - 1 ? ' is-prev' : k === way.at + 1 ? ' is-next' : '';
+    h += `${k > a ? '<span class="route__sep" aria-hidden="true">›</span>' : ''}<button type="button" class="route__s${cls}" data-z="${s.z}"${k === way.at ? ' aria-current="step"' : ''} title="${esc(s.title || nameOf(s))}">${markOf(s)}<span class="route__t">${esc(nameOf(s))}</span></button>`;
+  }
+  rp.innerHTML = h + '</div>' + (open ? '' : more(w.right, 'r'));
+  // the step you are on stays in view, the steps before it slide under the fold
+  const v = rp.querySelector('.route__v'), cur = rp.querySelector('.is-here');
+  if (v && cur) v.scrollLeft = Math.max(0, cur.offsetLeft + cur.offsetWidth - v.clientWidth + (open ? v.clientWidth / 3 : 0));
+}
+let rpT = 0;
+rp.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.hasAttribute('data-more')) { rp.classList.add('route--open'); pill(); return; }
+  const k = way.find(+b.dataset.z);
+  rp.classList.remove('route--open');
+  if (k >= 0 && k !== way.at) history.go(k - way.at); else pill();
+});
+rp.addEventListener('mouseleave', () => { clearTimeout(rpT); rpT = setTimeout(() => { if (rp.classList.contains('route--open') && !rp.contains(document.activeElement)) { rp.classList.remove('route--open'); pill(); } }, 600); });
+rp.addEventListener('mouseenter', () => clearTimeout(rpT));
+rp.addEventListener('focusout', e => { if (!rp.contains(e.relatedTarget) && rp.classList.contains('route--open')) { rp.classList.remove('route--open'); pill(); } });
 
 function loop(ms) {
   water.frame(ms);
@@ -791,6 +886,6 @@ function loop(ms) {
 }
 
 side();
-loadList(LISTS.includes(store.list) ? store.list : 'trending').then(() => route(false));
+loadList(LISTS.includes(store.list) ? store.list : 'trending').then(() => route());
 requestAnimationFrame(loop);
-if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema, field };
+if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema, field, way };
