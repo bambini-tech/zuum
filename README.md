@@ -230,6 +230,8 @@ mount a volume at `DATA_DIR` for the recorder.
 - **Token text is never trusted:** names and symbols are always escaped.
 - **Leak checks:** a secret scan runs in CI and before every commit, and tests
   hold the page to the policy.
+- **Releases are made by CI:** a new version on `main` gets its `vX.Y.Z` tag
+  and a GitHub release with that version's notes from [`CHANGELOG.md`](CHANGELOG.md).
 
 To report a vulnerability, follow [SECURITY.md](SECURITY.md) (private
 reporting).

@@ -1,0 +1,149 @@
+# Changelog
+
+Every version of ZUUM, newest on top. A new version on `main` is tagged
+`vX.Y.Z` and published as a GitHub release with its section from this file.
+
+## [0.12.0] - 2026-12-06
+
+### Added
+- A technical read on every chart, on by default. It gives:
+  - a score from 0 to 100 with its verdict, weighed from eleven signals
+    (RSI, Stoch RSI, MACD, Bollinger bands, moving averages and their
+    crosses, the long and short trend, volume, buyers against sellers,
+    chart patterns and RSI divergence);
+  - an entry zone and an exit zone drawn on the chart, with the upside,
+    reward against risk and the price that ends the setup;
+  - a long-term entry and target.
+  Where the recent range is too narrow to hold a trade, it says so instead
+  of inventing one. A TA button turns it on or off, and the card folds away.
+- The token card shows the technical read in one line.
+- Pulse, at the top of the right pane, reads the picked list as a whole:
+  - its 24 h volume and liquidity;
+  - how many tokens are up or down on the day;
+  - buys against sells;
+  - its biggest move, most turnover and youngest pool.
+- A small badge over the headline says the data is live from CoinGecko, or
+  that it is sample data.
+
+### Changed
+- The bubbles on the home field no longer cast a shadow.
+- The field's caption is now a legend that draws each mark the way the
+  field does, and it stays between the side panes.
+- An empty watchlist, wallet list or recent list takes little room.
+
+### Fixed
+- The 4H chart's time axis shows days instead of the same hour repeated.
+
+## [0.11.0] - 2026-12-06
+
+### Changed
+- The home field is one organic field of every token ZUUM has read. The
+  list you pick is lit as glass bubbles; the rest float faint around it, so
+  picking another list lights another part of the same field.
+- Height shows the day: tokens that are up float higher, those that are down
+  sink. The field drifts slowly, and bubbles never overlap.
+- A spotlight marks the tokens that stand out: HOT for the busiest trading
+  against their liquidity, NEW for the youngest pools. The hover card says
+  why a token is highlighted, and which list a faint one is on.
+- Pointing at a row in the list lights its bubble, and the other way round.
+- Zooming into the field shows the names and the day's change of the faint
+  tokens. The field rises in on the first visit.
+
+## [0.10.0] - 2026-12-05
+
+### Added
+- A Top list: the biggest Solana tokens by market cap, up to 100, as
+  CoinGecko ranks them, with their rank on each row. Stablecoins, SOL, USDC
+  and USDT are left out: their charts say nothing.
+- ZUUM remembers the list you picked last.
+
+## [0.9.0] - 2026-12-05
+
+### Added
+- A loader in the DigitalDon mark, which fills from its feet up, for every
+  read: the chart, a timeframe switch, a candle, a wallet scan and the share
+  picture. A quiet note says when a read takes longer than usual.
+- A candle that did not load says so, with the reason and Try again.
+
+### Fixed
+- Stepping to an older candle no longer shows it as empty while its trades
+  are read. The candle shows that it is reading, and the next one is read
+  ahead.
+
+### Changed
+- Clearer, calmer wording while ZUUM reads and when something fails.
+
+## [0.8.0] - 2026-12-05
+
+### Added
+- A Wallets section on the home page for the wallets you follow, with each
+  wallet's label and last scanned value. Up to 30 wallets.
+- Follow a wallet from its scan as well as from a candle.
+- Nicknames for wallets. They replace the short address everywhere in ZUUM
+  and stay in your browser only.
+- Rings mark the candles of every wallet you follow, on every chart.
+
+### Fixed
+- Follow did nothing you could see: the wallet now shows on the home page.
+
+## [0.7.0] - 2026-12-05
+
+### Added
+- Every candle opens, at any age: ZUUM reads every trade inside it, page by
+  page. A very busy candle keeps its newest trades and every large one.
+- 1M, 5M and 15M timeframes, next to 1H, 4H and 1D.
+- The window takes on the token's own colours, read from its logo.
+- Token logos in the wallet scan, on the list and on the 3D plates.
+- Age and holders on the token card.
+- The chart in miniature on the hover card and the token card.
+- Zoom into the home field with the wheel or a pinch, and drag to move.
+- CoinGecko's names for known wallets (exchanges, pools, known traders).
+
+### Fixed
+- "No wallets this far back" showed on candles that had trades.
+- Mint and freeze authority showed as active when they were renounced.
+- On a phone, a tap picks the candle nearest the finger.
+
+## [0.6.2] - 2026-12-04
+
+### Fixed
+- Odd or broken answers from CoinGecko no longer break a read: they show as
+  empty or as a clear error.
+- A token CoinGecko does not know says "Not found" instead of opening
+  without its address.
+- A token's details no longer blank out the price and figures the list had
+  already shown.
+
+## [0.6.1] - 2026-12-04
+
+### Added
+- The home page says what ZUUM does: "Zoom into any Solana candle and see
+  who moved it.", with three numbered steps under it.
+
+## [0.6.0] - 2026-12-04
+
+### Added
+- Quicker ways into a candle: an Open candle button, double-click, Enter,
+  and Busiest candle, which closes in on the chart's busiest candle and
+  opens it.
+- On touch screens the hints say pinch and tap.
+
+## [0.5.0] - 2026-12-04
+
+### Added
+- Links to ZUUM unfurl with a picture on X, Telegram, Discord and Slack. A
+  token link shows its price and change; a candle link shows the candle's
+  finding, such as which wallets did most of the buying.
+
+## [0.4.0] - 2026-12-04
+
+### Added
+- Every opened candle has its own link, which opens straight into that
+  candle.
+- Share a candle as a picture for a post: the 3D candle, its finding, buys
+  against sells and the time in UTC. Download it, copy the link, or use the
+  system share sheet.
+
+### Fixed
+- On a phone, the share button no longer sits under the coverage ring, and
+  the share dialog fits the screen.
