@@ -19,6 +19,8 @@ import { logoImg } from './field.js';
 const TAU = Math.PI * 2, HOUR = 3_600_000;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const DIVE = 260;   // how far the wheel pushes in, over a tower, before its candle opens
+const FLY = 1.05;   // seconds: the camera's flight from the push into the candle
+const ease = k => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
 const MONO = 'ui-monospace,"SF Mono",Menlo,monospace', SANS = '"Helvetica Neue",Helvetica,Arial,sans-serif';
 // tints of the two candle colours: glass in daylight
 const PAL = {
@@ -29,7 +31,7 @@ const hhmm = t => new Date(t).toISOString().slice(11, 16);
 const rnd = s => { let x = Math.sin(s * 12.9898) * 43758.5453; return x - Math.floor(x); };
 
 export function makeCity(cv, opt) {
-  const C = { doc: null, by: new Map(), towers: [], hover: null, focus: null, anchor: null, acc: 0, push: 0, wheelAt: 0, born: 0, t: 0, last: 0, W: 0, H: 0, box: null, pills: [] };
+  const C = { doc: null, by: new Map(), towers: [], hover: null, focus: null, anchor: null, acc: 0, push: 0, wheelAt: 0, fly: null, diveText: '', born: 0, t: 0, last: 0, W: 0, H: 0, box: null, pills: [] };
   const tip = $('#tip');
 
   function area() {
@@ -156,14 +158,18 @@ export function makeCity(cv, opt) {
     if (!C.doc || !C.geo) return;
     const { x0, x1, sw, wl, A } = C.geo, t = C.t;
     // the dive: scrolling in over a tower anchors it and pulls the city toward it
-    if (C.anchor && performance.now() - C.wheelAt > 420) C.acc = Math.max(0, C.acc - dt * DIVE * 2.2);
-    if (C.anchor && !C.acc && C.push < 0.01) C.anchor = null;
-    C.push += ((C.anchor ? Math.min(1, C.acc / DIVE) : 0) - C.push) * Math.min(1, dt * 14);
-    const dive = C.anchor && C.push > 0.002 ? anchorAt(C.anchor) : null;
-    if (dive) {
-      // the zoom stays inside the city: the headline and the panes never move
-      const z = zoomOf(); g.save(); g.beginPath(); g.rect(A.left - 12, A.top - 14, A.right - A.left + 24, A.bot - A.top + 44); g.clip();
-      g.translate(dive.x, dive.y); g.scale(z, z); g.translate(-dive.x, -dive.y);
+    if (!C.fly) {
+      if (C.anchor && performance.now() - C.wheelAt > 420) C.acc = Math.max(0, C.acc - dt * DIVE * 1.6);
+      if (C.anchor && !C.acc && C.push < 0.01) C.anchor = null;
+      // the camera follows the wheel softly, never in steps
+      C.push += ((C.anchor ? Math.min(1, C.acc / DIVE) : 0) - C.push) * Math.min(1, dt * 7);
+    }
+    const dive = C.anchor && (C.push > 0.002 || C.fly) ? anchorAt(C.anchor) : null;
+    const cam = dive ? camera(dive) : null;
+    if (cam) {
+      // pushing, the zoom stays inside the city; in flight the headline has gone and nothing is clipped
+      g.save(); if (!C.fly) { g.beginPath(); g.rect(A.left - 12, A.top - 14, A.right - A.left + 24, A.bot - A.top + 44); g.clip(); }
+      g.translate(cam.x, cam.y); g.scale(cam.z, cam.z); g.translate(-dive.x, -dive.y);
     }
     const xNow = x0 + 24 * sw + sw * ((Date.now() - C.doc.to) / HOUR);
     // the sun: now. White light, never a hue
@@ -237,26 +243,61 @@ export function makeCity(cv, opt) {
       const b = pill(g, T.x + T.w / 2, clamp(tipY, A.top - 6, A.bot - 16), T.tok?.symbol, T.it.ch, T.tok?.logo);
       if (b) { g.strokeStyle = 'rgba(10,10,10,.25)'; g.lineWidth = 1; g.beginPath(); const ax = T.x + T.w / 2; g.moveTo(ax, up ? b[3] : b[1]); g.lineTo(ax, up ? b[3] + 6 : b[1] - 6); g.stroke(); }
     }
-    if (dive) { g.restore(); diveLabel(g, dive); }
+    if (cam) {
+      g.restore();
+      if (cam.e > 0) {
+        // the flight: the city dissolves into the water, the tower alone stays
+        g.save(); g.globalCompositeOperation = 'destination-out';
+        g.fillStyle = `rgba(0,0,0,${Math.min(1, cam.e * 1.15)})`; g.fillRect(0, 0, C.W, C.H);
+        g.globalCompositeOperation = 'source-over';
+        g.translate(cam.x, cam.y); g.scale(cam.z, cam.z); g.translate(-dive.x, -dive.y);
+        tower(g, dive.T, 1, true, 1); g.globalAlpha = 1;
+        g.restore();
+      }
+      diveLabel(g, dive, cam);
+      if (C.fly && cam.k >= 1 && !C.fly.done) { C.fly.done = true; C.fly.res(); }
+    }
     if (C.hover && !C.anchor) place(C.hover);
   }
-  const zoomOf = () => 1 + 1.6 * C.push * C.push;
+  /* the push's zoom: up to 2.6×, less for a tall tower, so it never outgrows the city */
+  const zoomOf = () => {
+    const T = C.anchor, A = C.geo?.A; if (!T || !A) return 1;
+    return 1 + (clamp((A.bot - A.top) * 0.7 / Math.max(4, T.h), 1.15, 2.6) - 1) * C.push * C.push;
+  };
+  /* the camera: where the anchored tower's middle sits on screen, and the
+     zoom. Pushing, it stays put and grows; flying, it glides to the middle
+     of the city and keeps growing, one eased move with no seam */
+  function camera(d) {
+    const z0 = zoomOf();
+    if (!C.fly) return { x: d.x, y: d.y, z: z0, e: 0, k: 0 };
+    const F = C.fly, k = REDUCED ? 1 : Math.min(1, (performance.now() / 1000 - F.t0) / FLY), e = ease(k);
+    return { x: d.x + (F.cx - d.x) * e, y: d.y + (F.cy - d.y) * e, z: F.z0 + (F.zT - F.z0) * e, e, k };
+  }
   /* where an anchored tower stands: the middle of its body */
   function anchorAt(T) {
     const { wl } = C.geo;
     return { x: T.x + T.w / 2, y: T.side === 'up' ? wl - T.h / 2 : wl + T.h / 2, top: T.side === 'up' ? wl - T.h - T.wick : wl + T.h + T.wick, T };
   }
   /* the anchor's pill, as the chart has it: what to do, and how far in */
-  function diveLabel(g, d) {
-    const txt = 'ANCHORED · KEEP SCROLLING IN', a = Math.min(1, C.push * 3);
+  function diveLabel(g, d, cam) {
+    const fly = !!C.fly, txt = fly ? C.diveText || 'OPENING THE CANDLE' : 'ANCHORED · KEEP SCROLLING IN', a = fly ? 1 : Math.min(1, C.push * 3);
     g.save(); g.globalAlpha = a; g.font = '600 10px ' + MONO;
-    // beside the tower, wherever the zoom has put it, inside the city
-    const { A } = C.geo, z = zoomOf(), w = g.measureText(txt).width + 28, h = 26;
-    const right = d.x + (d.T.w / 2) * z + 16, x = right + w > A.right ? d.x - (d.T.w / 2) * z - 16 - w : right;
-    const y = clamp(d.y - h / 2, A.top, A.bot - h);
+    const { A } = C.geo, z = cam.z, w = g.measureText(txt).width + 28, h = 26;
+    let x, y;
+    if (fly) {
+      // flying: centred under the tower, where the eye already is
+      const below = cam.y + (d.T.h / 2) * z + 22;
+      x = clamp(cam.x - w / 2, A.left, A.right - w); y = clamp(below, A.top, A.bot + 10 - h);
+    } else {
+      // pushing: beside the tower, inside the city
+      const right = cam.x + (d.T.w / 2) * z + 16; x = right + w > A.right ? cam.x - (d.T.w / 2) * z - 16 - w : right;
+      y = clamp(cam.y - h / 2, A.top, A.bot - h);
+    }
     g.fillStyle = 'rgba(10,10,10,.92)'; g.beginPath(); g.roundRect(x, y, w, h, h / 2); g.fill();
     g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x + 14, y + h - 6, w - 28, 2);
-    g.fillStyle = '#fff'; g.fillRect(x + 14, y + h - 6, (w - 28) * Math.min(1, C.acc / DIVE), 2);
+    g.fillStyle = '#fff';
+    if (fly) { const t = (performance.now() / 1000) % 1.4 / 1.4, bw = (w - 28) * 0.3; g.fillRect(x + 14 + (w - 28 - bw) * t, y + h - 6, bw, 2); }
+    else g.fillRect(x + 14, y + h - 6, (w - 28) * Math.min(1, C.acc / DIVE), 2);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, x + w / 2, y + h / 2 - 2);
     g.restore();
   }
@@ -307,6 +348,7 @@ export function makeCity(cv, opt) {
   /* scroll in over a tower: it anchors, the city zooms toward it, and past
      the push the chart opens straight into that candle. Scrolling out lets go. */
   cv.addEventListener('wheel', e => {
+    if (C.fly) { e.preventDefault(); return; }   // in flight: the camera is not the wheel's any more
     const T = (performance.now() - C.wheelAt < 400 && C.anchor) || hit(e);
     if (!T || !T.tok) return;
     e.preventDefault();
@@ -335,7 +377,25 @@ export function makeCity(cv, opt) {
     /* where the city stands on the page: the loader sits there while it is built */
     box: () => area(),
     /* back home: the city stands as it was, not zoomed in */
-    reset() { C.anchor = null; C.acc = 0; C.push = 0; },
+    reset() { C.anchor = null; C.acc = 0; C.push = 0; C.fly = null; C.diveText = ''; },
+    /* the flight into the anchored candle: resolves when the camera arrives */
+    fly() {
+      const T = C.anchor; if (!T || !C.geo) return Promise.resolve();
+      const { A } = C.geo, areaH = A.bot - A.top, z0 = zoomOf();
+      // the tower ends up about half the city's height, never smaller than it already is
+      const fit = (areaH * 0.8) / Math.max(4, T.h);   // the body never leaves the city
+      const zT = Math.min(fit, Math.max(z0 * 1.3, Math.min(areaH * 0.46 / Math.max(4, T.h), 170 / Math.max(3, T.w), 16)));
+      C.acc = DIVE;
+      return new Promise(res => { C.fly = { t0: performance.now() / 1000, z0, zT, cx: (A.left + A.right) / 2, cy: A.top + areaH * 0.46, res, done: false }; });
+    },
+    /* what the flight is waiting on, said under the tower */
+    say(text) { C.diveText = String(text || '').toUpperCase(); },
+    /* the anchored tower's body on screen, for the candle view to grow from */
+    diveRect() {
+      const T = C.anchor; if (!T || !C.geo) return null;
+      const cam = camera(anchorAt(T)), b = cv.getBoundingClientRect(), w = T.w * cam.z, h = T.h * cam.z;
+      return { x: b.left + cam.x - w / 2, y: b.top + cam.y - h / 2, w, h };
+    },
     focus: mint => { C.focus = mint || null; },
     get doc() { return C.doc; },
     /* the token's biggest candle in the city, for its card */
