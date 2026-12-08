@@ -310,8 +310,8 @@ reporting).
 
 ```
 server/     node:http server: API routes, CoinGecko allowlist, cache, limits, recorder, link previews, demo data, the candle city (city.mjs)
-public/     the app: index.html, css/, js/ (city, field, chart, ta, cinema, wallet, share, water), lib/ (inside.js, link.js, route.js)
-test/       node --test: parsing, limits, server, the candle city, the candle reading, the technical read, the route, the page
+public/     the app: index.html, css/, js/ (city, field, chart, ta, cinema, wallet, share, water), lib/ (inside.js, link.js, route.js, time.js)
+test/       node --test: parsing, limits, server, the candle city, times, the candle reading, the technical read, the route, the page
 scripts/    probe (live API check), scan-secrets
 ```
 

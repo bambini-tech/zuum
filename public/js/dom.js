@@ -1,6 +1,8 @@
 /* Small DOM helpers. Token names and symbols come from whoever launched the
    token, so every one of them goes through esc() or textContent. */
 export { usd, short } from '../lib/inside.js';
+export { ago } from '../lib/time.js';
+import { span } from '../lib/time.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -28,18 +30,7 @@ export const cls = v => (v == null || !Number.isFinite(v) ? '' : v >= 0 ? 'up' :
 /* A token's age from its launch time: "45m", "6h", "12d", "1.4y". */
 export function age(iso) {
   const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return '–';
-  const h = Math.max(0, (Date.now() - t) / 3_600_000);
-  if (h < 1) return Math.max(1, Math.round(h * 60)) + 'm';
-  if (h < 48) return Math.round(h) + 'h';
-  if (h < 24 * 365) return Math.round(h / 24) + 'd';
-  return (h / 24 / 365).toFixed(1) + 'y';
-}
-export function ago(t) {
-  const s = Math.max(0, (Date.now() - t) / 1000);
-  if (s < 90) return Math.round(s) + 's ago';
-  if (s < 5400) return Math.round(s / 60) + 'm ago';
-  if (s < 172800) return Math.round(s / 3600) + 'h ago';
-  return Math.round(s / 86400) + 'd ago';
+  return span(t);
 }
 
 /* a token's logo: through our own /api/logo, or its first letter */

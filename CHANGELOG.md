@@ -3,6 +3,13 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.16.2] - 2026-12-08
+
+### Fixed
+- Times read the usual way: a swap from 84 minutes ago says "1h ago",
+  not "84m ago". Minutes turn into hours at 60 and hours into days at 24,
+  always in whole units. Token ages on the cards follow the same rule.
+
 ## [0.16.1] - 2026-12-07
 
 ### Changed
