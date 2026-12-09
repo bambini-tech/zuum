@@ -17,6 +17,13 @@ export const num = v => {
 };
 /* CoinGecko's lists, or nothing: a missing or odd field never breaks a read */
 const arr = v => (Array.isArray(v) ? v : []);
+/* Token names and symbols: some arrive HTML-encoded from upstream ("W&amp;K").
+   Decoded to plain text here; the page escapes them on the way out. */
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+export const decode = v => String(v ?? '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+  if (e[0] === '#') { const c = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : m; }
+  return ENT[e.toLowerCase()] ?? m;
+});
 const addrOf = id => (typeof id === 'string' && id.startsWith('solana_') ? id.slice(7) : null);
 
 /** Pool lists (trending, new, megafilter, search) into field items, one per base token. */
@@ -34,8 +41,8 @@ export function fieldFromPools(json) {
     const tx = a.transactions?.h24 || {};
     out.push({
       mint,
-      symbol: String(base.symbol || (a.name || '').split('/')[0] || '').trim().slice(0, 24),
-      name: String(base.name || a.name || '').slice(0, 64),
+      symbol: decode(base.symbol || (a.name || '').split('/')[0] || '').trim().slice(0, 24),
+      name: decode(base.name || a.name || '').slice(0, 64),
       price: num(a.base_token_price_usd),
       ch1: num(a.price_change_percentage?.h1),
       ch24: num(a.price_change_percentage?.h24),
@@ -78,8 +85,8 @@ export function topFromMarkets(json, mints) {
     seen.add(mint);
     out.push({
       mint,
-      symbol: String(c.symbol || '').toUpperCase().slice(0, 24),
-      name: String(c.name || '').slice(0, 64),
+      symbol: decode(c.symbol || '').toUpperCase().slice(0, 24),
+      name: decode(c.name || '').slice(0, 64),
       price: num(c.current_price),
       ch1: num(c.price_change_percentage_1h_in_currency),
       ch24: num(c.price_change_percentage_24h_in_currency) ?? num(c.price_change_percentage_24h),
@@ -140,8 +147,8 @@ export function tokenSummary(tokJson, infoJson) {
   const dist = i.holders?.distribution_percentage || {};
   return {
     mint: a.address || null,
-    symbol: String(a.symbol || '').slice(0, 24),
-    name: String(a.name || '').slice(0, 64),
+    symbol: decode(a.symbol || '').slice(0, 24),
+    name: decode(a.name || '').slice(0, 64),
     logo: typeof a.image_url === 'string' && /^https:\/\//.test(a.image_url) ? a.image_url : null,
     price: num(a.price_usd),
     ch24: num(pool.price_change_percentage?.h24),
@@ -231,7 +238,7 @@ export function walletSummary(address, balJson, pnlJson, tradesJson) {
     stats.set(s.address, {
       realized: num(s.realized_pnl_usd), unrealized: num(s.unrealized_pnl_usd),
       buyUsd: num(s.total_buy_usd), sellUsd: num(s.total_sell_usd),
-      buys: num(s.total_buy_count), sells: num(s.total_sell_count), symbol: s.symbol || null,
+      buys: num(s.total_buy_count), sells: num(s.total_sell_count), symbol: s.symbol ? decode(s.symbol) : null,
     });
   }
   const holdings = arr(b.balances)
@@ -240,8 +247,8 @@ export function walletSummary(address, balJson, pnlJson, tradesJson) {
       const st = stats.get(h.address) || {};
       return {
         mint: h.address,
-        symbol: String(h.symbol || '').slice(0, 24),
-        name: String(h.name || '').slice(0, 64),
+        symbol: decode(h.symbol || '').slice(0, 24),
+        name: decode(h.name || '').slice(0, 64),
         value: num(h.value_usd),           // null: CoinGecko could not value it
         price: num(h.price_usd),
         ch24: num(h.h24_price_change_percentage),

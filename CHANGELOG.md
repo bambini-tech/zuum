@@ -3,6 +3,21 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.16.3] - 2026-12-09
+
+### Fixed
+- Token names with an ampersand or a quote read as they should: "W&K",
+  not "W&amp;K". Some names arrive HTML-encoded from the data source; ZUUM
+  now decodes them once to plain text, and the page still escapes every
+  name it shows.
+
+### Changed
+- The README shows ZUUM as it runs today, with live data: three recordings
+  (from the skyline into a candle, from a token's chart into a candle, from
+  a wallet's plate to its scan), a new gallery, and a section on how ZUUM is
+  built on the CoinGecko API, what each endpoint makes possible and how
+  credits are spent.
+
 ## [0.16.2] - 2026-12-08
 
 ### Fixed

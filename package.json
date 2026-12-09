@@ -1,6 +1,6 @@
 {
   "name": "zuum",
-  "version": "0.16.2",
+  "version": "0.16.3",
   "private": true,
   "description": "ZUUM by DigitalDon: zoom into any Solana candle and see who moved it.",
   "license": "MIT",
