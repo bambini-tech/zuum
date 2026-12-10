@@ -18,14 +18,14 @@ a few days; ZUUM is a small project without an on-call rotation.
 - **The CoinGecko key.** Any way to read it, make the server leak it (a
   response, a log line, an error page), or use it from outside.
 - **The server's proxy.** Reaching a CoinGecko path that is not on the
-  allowlist, getting past the rate limits, or making the server spend credits
-  faster than its caps allow.
+  allowlist, getting past the rate limits or a visitor's credit share, or
+  making the server spend credits faster than its caps allow.
 - **Injected content.** Token names, symbols and logos on Solana are chosen by
   whoever launches the token. Any way to make one run script, break the page or
   impersonate ZUUM's interface.
-- **Wallets.** ZUUM only reads a connected wallet's address and never asks for
-  a signature. Anything that makes it ask for one, or reveals more than the
-  address, is in scope.
+- **Wallets.** ZUUM never connects a wallet and never asks for a signature: a
+  wallet is read by its public address, through CoinGecko's data. Anything
+  that makes ZUUM ask for a connection or a signature is in scope.
 - **Supply chain.** A dependency, build step or workflow that could ship code
   the maintainers did not write.
 

@@ -22,6 +22,8 @@ concurrency:
 
 jobs:
   release:
+    # a run started by hand from another branch releases nothing
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

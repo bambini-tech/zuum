@@ -29,8 +29,10 @@ function price(v) {
 /* token text is chosen by whoever launched the token: plain characters only */
 const plain = s => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim();
 
-/* The title and description for one address. Never throws. */
-export async function previewFor(api, path, search, { timeoutMs = 2500 } = {}) {
+/* The title and description for one address. Never throws. Crawlers wait
+   several seconds for a page and a candle read in full takes a few, so the
+   time limit leaves room for one; people never wait on this. */
+export async function previewFor(api, path, search, { timeoutMs = 5000 } = {}) {
   const m = /^\/(t|w)\/([1-9A-HJ-NP-Za-km-z]{32,44})\/?$/.exec(path);
   if (!m) return PLAIN;
   if (m[1] === 'w') return { title: `Wallet ${short(m[2])} · ZUUM`, description: 'A Solana wallet on ZUUM: its holdings, open and closed PnL, and latest swaps. Data from CoinGecko.' };
@@ -72,10 +74,11 @@ export function withPreview(html, { title, description }, origin, path) {
     ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', title],
     ['name', 'twitter:description', description], ['name', 'twitter:image', img],
   ].map(([k, n, v]) => `<meta ${k}="${n}" content="${escAttr(v)}">`).join('\n');
+  // replaced by functions: a name with "$'" or "$&" in it is text, never a replacement pattern
   return html
-    .replace(/<title>[^<]*<\/title>/, `<title>${escAttr(title)}</title>`)
-    .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${escAttr(description)}">`)
-    .replace('<!--preview-->', tags);
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${escAttr(title)}</title>`)
+    .replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${escAttr(description)}">`)
+    .replace('<!--preview-->', () => tags);
 }
 
 export { PLAIN };

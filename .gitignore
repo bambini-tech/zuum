@@ -16,8 +16,9 @@ dist/
 coverage/
 .cache/
 
-# Recorded trades live on a Railway volume, never in git
+# Recorded trades and the server's state live on a Railway volume, never in git
 data/
+data-test/
 *.sqlite
 *.sqlite-journal
 *.db

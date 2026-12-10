@@ -25,7 +25,8 @@ const RULES = [
   ['Railway or bearer token', /\b(?:railway|bearer)[_\s-]*(?:token)?["']?\s*[:=]\s*["'][A-Za-z0-9._-]{24,}["']/i],
   ['secret assigned in code', /\b(?:api[_-]?key|secret|password|passwd|token)\b["']?\s*[:=]\s*["'][^"'\s]{16,}["']/i],
 ];
-const SKIP = [/^node_modules\//, /^dist\//, /^data\//, /\.(?:png|jpe?g|gif|webp|ico|svg|woff2?|ttf|mp4|glb|gltf|wasm|lock)$/i, /^package-lock\.json$/, /^scripts\/scan-secrets\.mjs$/, /(^|\/)fixtures\//];
+// binary files only: an SVG is text and is read like any other file
+const SKIP = [/^node_modules\//, /^dist\//, /^data\//, /\.(?:png|jpe?g|gif|webp|ico|woff2?|ttf|mp4|glb|gltf|wasm|lock)$/i, /^package-lock\.json$/, /^scripts\/scan-secrets\.mjs$/];
 const ENV_FILE = /(^|\/)\.env(\.|$)/;
 
 const staged = process.argv.includes('--staged');

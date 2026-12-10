@@ -2,6 +2,7 @@
    answer is kept. A failed call (or a spent daily budget) falls back to the
    last good answer when there is one, marked `stale`. */
 import { buildCity } from './city.mjs';
+import { asShared } from './spend.mjs';
 import { fieldFromPools, logosFromMulti, solanaMints, topFromMarkets, chainFacts, tokenSummary, candles, tradesFrom, mergeTrades, topLists, walletSummary, B58 } from './parse.mjs';
 
 const MIN = 60_000;
@@ -11,8 +12,18 @@ export const TFMS = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1h': 60 * MIN,
 /* CoinGecko's range reads take a minute-exact ISO time */
 const iso = ms => new Date(ms).toISOString().slice(0, 16);
 
-export function makeLive({ get, cache, config, recorder }) {
+/* A city on disk is served after a restart while the next one builds, if it
+   is younger than this: it says when it was built, so an older one would
+   only mislead. */
+const CITY_KEEP = 6 * 60 * MIN;
+
+export function makeLive({ get, cache, config, recorder, state = null }) {
   let building = null;   // the city build in progress: { step, n, of }
+  /* The last city that stood, outside the cache: no other entry can push it
+     out, so a visitor never waits on a build once one city stands. Read back
+     from disk once after a restart (state.mjs). */
+  let lastCity;
+  const restored = state ? state.load('city.json').then(c => (c && Array.isArray(c.towers) && c.towers.length && Date.now() - c.at < CITY_KEEP ? c : null)) : Promise.resolve(null);
   async function cached(key, ttl, fn) {
     try {
       return await cache.wrap(key, ttl, fn);
@@ -70,29 +81,35 @@ export function makeLive({ get, cache, config, recorder }) {
   }
 
   const api = {
-    async field(kind) {
-      if (kind === 'top') return top();
-      // five minutes: the field reads every list at once, so each one is kept a little longer
-      return cached('field:' + kind, 5 * MIN, async () => {
-        let items;
-        if (kind === 'trending') items = fieldFromPools(await get('/onchain/networks/solana/trending_pools', { include: 'base_token', page: 1 }));
-        else if (kind === 'new') items = fieldFromPools(await get('/onchain/networks/solana/new_pools', { include: 'base_token', page: 1 }));
-        else if (kind === 'tail') items = fieldFromPools(await megafilter('h6_trending'));
-        else {
-          // gainers: the day's biggest moves among what the other lists already hold
-          const [a, b] = await Promise.all([api.field('trending'), api.field('tail')]);
-          const seen = new Set();
-          items = [...a.items, ...b.items].filter(i => !seen.has(i.mint) && seen.add(i.mint))
-            .filter(i => i.ch24 != null).sort((x, y) => y.ch24 - x.ch24);
-          return { kind, items: items.slice(0, 24), at: Date.now() };
-        }
-        return { kind, items: await withLogos(items.slice(0, 24)), at: Date.now() };
-      });
-    },
+    /* the lists are one document for every visitor: their reads are charged to nobody */
+    field(kind) { return asShared(() => list(kind)); },
+  };
 
+  async function list(kind) {
+    if (kind === 'top') return top();
+    // five minutes: the field reads every list at once, so each one is kept a little longer
+    return cached('field:' + kind, 5 * MIN, async () => {
+      let items;
+      if (kind === 'trending') items = fieldFromPools(await get('/onchain/networks/solana/trending_pools', { include: 'base_token', page: 1 }));
+      else if (kind === 'new') items = fieldFromPools(await get('/onchain/networks/solana/new_pools', { include: 'base_token', page: 1 }));
+      else if (kind === 'tail') items = fieldFromPools(await megafilter('h6_trending'));
+      else {
+        // gainers: the day's biggest moves among what the other lists already hold
+        const [a, b] = await Promise.all([list('trending'), list('tail')]);
+        const seen = new Set();
+        items = [...a.items, ...b.items].filter(i => !seen.has(i.mint) && seen.add(i.mint))
+          .filter(i => i.ch24 != null).sort((x, y) => y.ch24 - x.ch24);
+        return { kind, items: items.slice(0, 24), at: Date.now() };
+      }
+      return { kind, items: await withLogos(items.slice(0, 24)), at: Date.now() };
+    });
+  }
+
+  Object.assign(api, {
     async search(q) {
       if (B58.test(q)) {
-        const t = await api.token(q).catch(() => null);
+        // only "not found" means no result; an outage or a spent budget is said as such
+        const t = await api.token(q).catch(e => { if (e?.status === 404) return null; throw e; });
         return { q, items: t && t.mint ? [{ ...t, pool: t.pool }] : [] };
       }
       return cached('search:' + q.toLowerCase(), 5 * MIN, async () => {
@@ -196,12 +213,15 @@ export function makeLive({ get, cache, config, recorder }) {
     },
 
     async top(mint) {
-      return cached('top:' + mint, 15 * MIN, async () => {
+      return cached('top:' + mint, v => (v.partial ? MIN : 15 * MIN), async () => {
         const [tr, ho] = await Promise.allSettled([
           get(`/onchain/networks/solana/tokens/${mint}/top_traders`, { traders: 20, sort: 'realized_pnl_usd_desc', include_address_label: true }),
           get(`/onchain/networks/solana/tokens/${mint}/top_holders`, { holders: 20 }),
         ]);
-        return topLists(tr.status === 'fulfilled' ? tr.value : null, ho.status === 'fulfilled' ? ho.value : null);
+        // both refused is an outage, never an empty list kept for 15 minutes
+        if (tr.status !== 'fulfilled' && ho.status !== 'fulfilled') throw tr.reason;
+        const lists = topLists(tr.status === 'fulfilled' ? tr.value : null, ho.status === 'fulfilled' ? ho.value : null);
+        return tr.status === 'fulfilled' && ho.status === 'fulfilled' ? lists : { ...lists, partial: true };
       });
     },
 
@@ -211,16 +231,21 @@ export function makeLive({ get, cache, config, recorder }) {
     async city() {
       const fresh = cache.get('city');
       if (fresh) return fresh;
-      const job = cache.wrap('city', 30 * MIN, () => buildCity({
+      if (lastCity === undefined) lastCity = await restored;
+      const job = asShared(() => cache.wrap('city', 30 * MIN, () => buildCity({
         step: (s, n, of) => { building = { step: s, n, of }; },
         lists: () => Promise.all(['trending', 'tail'].map(k => api.field(k).catch(() => ({ kind: k, items: [] })))),
         ohlcv: mint => api.ohlcv(mint, '1h'),
         candle: (mint, t0) => api.candle(mint, '1h', t0),
         top: mint => api.top(mint),
-      }).then(c => { if (!c.towers.length) throw new Error('no candles to build from'); return c; })
-        .finally(() => { building = null; }));
-      const old = cache.stale('city');
-      if (old !== undefined) { job.catch(() => {}); return old; }
+      }).then(c => {
+        if (!c.towers.length) throw Object.assign(new Error('no candles to build from'), { upstream: true });
+        lastCity = c;
+        state?.save('city.json', c);
+        return c;
+      }).finally(() => { building = null; })));
+      const old = lastCity || cache.stale('city');
+      if (old) { job.catch(() => {}); return old; }
       return job;
     },
 
@@ -228,7 +253,7 @@ export function makeLive({ get, cache, config, recorder }) {
     cityProgress() { return building ? { building: true, ...building } : { building: false }; },
 
     async wallet(addr) {
-      return cached('wallet:' + addr, 5 * MIN, async () => {
+      return cached('wallet:' + addr, v => (v.partial ? 30_000 : 5 * MIN), async () => {
         const [bal, pnl, trd] = await Promise.allSettled([
           get(`/onchain/wallets/${addr}/balances`, { networks: 'solana' }),
           get(`/onchain/wallets/${addr}/pnl`, { networks: 'solana', per_page: 100 }),
@@ -244,9 +269,11 @@ export function makeLive({ get, cache, config, recorder }) {
           ...w,
           holdings: w.holdings.map(h => ({ ...h, logo: l.get(h.mint) || null })),
           swaps: w.swaps.map(x => ({ ...x, logo: l.get(x.mint) || null })),
+          // a read that failed is retried soon, not kept for five minutes
+          ...([bal, pnl, trd].some(r => r.status !== 'fulfilled') ? { partial: true } : {}),
         };
       });
     },
-  };
+  });
   return api;
 }

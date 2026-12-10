@@ -3,6 +3,37 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.17.0] - 2026-12-10
+
+### Added
+- Every visitor has a fair share of ZUUM's daily CoinGecko credits (1,000
+  an hour, 3,000 a day; what is already cached costs nothing), so no single
+  visitor or script can use up the day for everyone. The skyline and the
+  lists, which everyone shares, cost no visitor anything, and the last tenth
+  of the day is kept for them.
+- The day's credit count and the last skyline survive a restart: after a
+  deploy the home page stands at once instead of waiting for a new build.
+
+### Changed
+- Pages load lighter: the page's code and every answer are compressed, and
+  a returning visitor's browser gets "not changed" for files it already has.
+- The Top list leaves out tokens whose price barely moves (tokenised funds,
+  pegged and staked dollars, gold-backed tokens): their candles hold no story,
+  and they were half of the thirty the field draws.
+- Link previews have more time to read a candle, so a freshly shared candle
+  link shows its own finding instead of the plain card more often.
+
+### Fixed
+- When CoinGecko does not answer, ZUUM says so instead of showing an empty
+  list of top traders or holders, and asks again soon rather than keeping a
+  half answer for minutes. A token that does not exist, or an outage, is no
+  longer asked for again on every request.
+- Each error now says what really happened: a limit, CoinGecko not
+  answering, or a problem on ZUUM's side.
+- A token name with a "$" in it can no longer garble a link preview.
+- Token logos are read only as images, at most 256 KB, cut off as they
+  stream; a logo link with a port, a login or a fragment is refused.
+
 ## [0.16.4] - 2026-12-10
 
 ### Fixed
