@@ -177,7 +177,9 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
   }
 
   async function routeStatic(req, res, url) {
-    let p = decodeURIComponent(url.pathname);
+    // a malformed escape (/%E0%A4%A) is no address of ours: Not found, never a thrown URIError
+    let p;
+    try { p = decodeURIComponent(url.pathname); } catch { return notFound(res); }
     // the page itself: /, and the deep links /t/<mint> and /w/<wallet>
     if (p === '/' || p === '/index.html' || /^\/(t|w)\/[1-9A-HJ-NP-Za-km-z]{32,44}\/?$/.test(p)) return routePage(req, res, url);
     if (p.split('/').some(s => s.startsWith('.'))) return notFound(res);
@@ -194,13 +196,24 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
   }
   const notFound = res => { base(res); res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Not found'); };
 
-  const server = createServer(async (req, res) => {
+  async function route(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') { base(res); res.writeHead(405, { Allow: 'GET, HEAD' }); return res.end(); }
     let url;
     try { url = new URL(req.url, 'http://zuum.local'); } catch { return notFound(res); }
     if (url.pathname === '/health') return json(res, 200, { ok: true, version: VERSION, demo: config.demo });
     if (url.pathname.startsWith('/api/')) return routeApi(req, res, url);
     return routeStatic(req, res, url);
+  }
+  /* One request can fail; the server never does. Whatever a request throws
+     ends that request with a 500, and every other visitor is served on. */
+  const server = createServer(async (req, res) => {
+    try { await route(req, res); } catch (e) {
+      log(`error: request failed: ${e?.name || 'Error'}`);
+      if (res.headersSent) return res.destroy();
+      base(res);
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('Something went wrong. Try again in a moment.');
+    }
   });
   return { server, config, recorder, budget };
 }
@@ -211,6 +224,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   recorder?.start();
   server.listen(config.port, () => console.log(`ZUUM ${VERSION} on :${config.port}${config.demo ? ' (demo data: no COINGECKO_API_KEY)' : ''}`));
   const stop = () => { recorder?.stop(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
+  // a promise nobody waited on is logged, never a reason to stop serving everyone else
+  process.on('unhandledRejection', e => console.log(`error: unhandled rejection: ${e?.name || 'Error'}: ${String(e?.message || '').slice(0, 120)}`));
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 }

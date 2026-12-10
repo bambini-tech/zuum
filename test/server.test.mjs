@@ -86,6 +86,15 @@ test('static files: no path tricks, no dotfiles, deep links serve the page', asy
   assert.equal((await fetch(baseUrl + '/', { method: 'POST' })).status, 405);
 });
 
+test('a malformed address is Not found, and the server keeps serving', async () => {
+  for (const p of ['/%E0%A4%A', '/%', '/js/%C0%AF', '/t/%ZZ', '/%00', '/api/%E0%A4%A']) {
+    const r = await fetch(baseUrl + p, { signal: AbortSignal.timeout(3000) }); // the old code never answered
+    assert.ok([400, 404].includes(r.status), `${p} -> ${r.status}`);
+  }
+  assert.equal((await get('/health')).status, 200);
+  assert.equal((await get('/')).status, 200);
+});
+
 test('live upstream: key in the header only, allowlisted paths only, budget enforced', async () => {
   const seen = [];
   const fake = async (url, opts) => { seen.push({ url: String(url), headers: opts.headers }); return new Response('{"data":[]}', { status: 200, headers: { 'content-type': 'application/json' } }); };
