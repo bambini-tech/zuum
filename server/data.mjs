@@ -2,6 +2,7 @@
    answer is kept. A failed call (or a spent daily budget) falls back to the
    last good answer when there is one, marked `stale`. */
 import { buildCity } from './city.mjs';
+import { asShared } from './spend.mjs';
 import { fieldFromPools, logosFromMulti, solanaMints, topFromMarkets, chainFacts, tokenSummary, candles, tradesFrom, mergeTrades, topLists, walletSummary, B58 } from './parse.mjs';
 
 const MIN = 60_000;
@@ -11,8 +12,25 @@ export const TFMS = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1h': 60 * MIN,
 /* CoinGecko's range reads take a minute-exact ISO time */
 const iso = ms => new Date(ms).toISOString().slice(0, 16);
 
-export function makeLive({ get, cache, config, recorder }) {
+/* A city on disk is served after a restart while the next one builds, if it
+   is younger than this: it says when it was built, so an older one would
+   only mislead. */
+const CITY_KEEP = 6 * 60 * MIN;
+
+/* A limit of ZUUM's own (a visitor's spent share, the spent day): never a
+   fact about the token, so never part of an answer that is kept. */
+const isLimit = e => e?.code === 'visitor' || e?.code === 'budget';
+/* when every read of an answer failed: a limit first (nothing is held),
+   then a real failure, and "not found" only when that is all there is */
+const worst = reasons => reasons.find(isLimit) || reasons.find(e => e?.status !== 404) || reasons[0];
+
+export function makeLive({ get, cache, config, recorder, state = null, log = () => {} }) {
   let building = null;   // the city build in progress: { step, n, of }
+  /* The last city that stood, outside the cache: no other entry can push it
+     out, so a visitor never waits on a build once one city stands. Read back
+     from disk once after a restart (state.mjs). */
+  let lastCity;
+  const restored = state ? state.load('city.json').then(c => (c && Array.isArray(c.towers) && c.towers.length && Date.now() - c.at < CITY_KEEP ? c : null)) : Promise.resolve(null);
   async function cached(key, ttl, fn) {
     try {
       return await cache.wrap(key, ttl, fn);
@@ -70,29 +88,35 @@ export function makeLive({ get, cache, config, recorder }) {
   }
 
   const api = {
-    async field(kind) {
-      if (kind === 'top') return top();
-      // five minutes: the field reads every list at once, so each one is kept a little longer
-      return cached('field:' + kind, 5 * MIN, async () => {
-        let items;
-        if (kind === 'trending') items = fieldFromPools(await get('/onchain/networks/solana/trending_pools', { include: 'base_token', page: 1 }));
-        else if (kind === 'new') items = fieldFromPools(await get('/onchain/networks/solana/new_pools', { include: 'base_token', page: 1 }));
-        else if (kind === 'tail') items = fieldFromPools(await megafilter('h6_trending'));
-        else {
-          // gainers: the day's biggest moves among what the other lists already hold
-          const [a, b] = await Promise.all([api.field('trending'), api.field('tail')]);
-          const seen = new Set();
-          items = [...a.items, ...b.items].filter(i => !seen.has(i.mint) && seen.add(i.mint))
-            .filter(i => i.ch24 != null).sort((x, y) => y.ch24 - x.ch24);
-          return { kind, items: items.slice(0, 24), at: Date.now() };
-        }
-        return { kind, items: await withLogos(items.slice(0, 24)), at: Date.now() };
-      });
-    },
+    /* the lists are one document for every visitor: their reads are charged to nobody */
+    field(kind) { return asShared(() => list(kind)); },
+  };
 
+  async function list(kind) {
+    if (kind === 'top') return top();
+    // five minutes: the field reads every list at once, so each one is kept a little longer
+    return cached('field:' + kind, 5 * MIN, async () => {
+      let items;
+      if (kind === 'trending') items = fieldFromPools(await get('/onchain/networks/solana/trending_pools', { include: 'base_token', page: 1 }));
+      else if (kind === 'new') items = fieldFromPools(await get('/onchain/networks/solana/new_pools', { include: 'base_token', page: 1 }));
+      else if (kind === 'tail') items = fieldFromPools(await megafilter('h6_trending'));
+      else {
+        // gainers: the day's biggest moves among what the other lists already hold
+        const [a, b] = await Promise.all([list('trending'), list('tail')]);
+        const seen = new Set();
+        items = [...a.items, ...b.items].filter(i => !seen.has(i.mint) && seen.add(i.mint))
+          .filter(i => i.ch24 != null).sort((x, y) => y.ch24 - x.ch24);
+        return { kind, items: items.slice(0, 24), at: Date.now() };
+      }
+      return { kind, items: await withLogos(items.slice(0, 24)), at: Date.now() };
+    });
+  }
+
+  Object.assign(api, {
     async search(q) {
       if (B58.test(q)) {
-        const t = await api.token(q).catch(() => null);
+        // only "not found" means no result; an outage or a spent budget is said as such
+        const t = await api.token(q).catch(e => { if (e?.status === 404) return null; throw e; });
         return { q, items: t && t.mint ? [{ ...t, pool: t.pool }] : [] };
       }
       return cached('search:' + q.toLowerCase(), 5 * MIN, async () => {
@@ -102,7 +126,7 @@ export function makeLive({ get, cache, config, recorder }) {
     },
 
     async token(mint) {
-      return cached('token:' + mint, 5 * MIN, async () => {
+      return cached('token:' + mint, v => (v.partial ? 30_000 : 5 * MIN), async () => {
         const [tok, info] = await Promise.allSettled([
           get(`/onchain/networks/solana/tokens/${mint}`, { include: 'top_pools' }),
           get(`/onchain/networks/solana/tokens/${mint}/info`),
@@ -111,7 +135,9 @@ export function makeLive({ get, cache, config, recorder }) {
         const s = tokenSummary(tok.value, info.status === 'fulfilled' ? info.value : null);
         // an empty answer is "not found", never a token without an address
         if (s.mint !== mint && !s.symbol && s.price == null) { const e = new Error('token not found'); e.status = 404; throw e; }
-        return { ...s, mint };
+        // its safety facts missing for any reason but "none": unknown for half a minute, not five
+        const partial = info.status !== 'fulfilled' && info.reason?.status !== 404;
+        return { ...s, mint, ...(partial ? { partial: true } : {}) };
       });
     },
 
@@ -159,7 +185,8 @@ export function makeLive({ get, cache, config, recorder }) {
        closed candle never changes, so it is kept for six hours. */
     async candle(mint, tf, t0) {
       const t1 = t0 + TFMS[tf], closed = t1 < Date.now() - MIN;
-      return cached(`candle:${mint}:${tf}:${t0}`, closed ? 360 * MIN : 0.5 * MIN, async () => {
+      // a candle read short (a refused or failed read) is kept a minute, never six hours
+      return cached(`candle:${mint}:${tf}:${t0}`, v => (v.partial ? MIN : closed ? 360 * MIN : 0.5 * MIN), async () => {
         const q = { from: iso(t0), to: iso(t1), per_page: 300 };
         const read = async (path, extra, most) => {
           let trades = [], cursor = null, pages = 0;
@@ -174,12 +201,13 @@ export function makeLive({ get, cache, config, recorder }) {
         let all;
         try { all = await read(`/onchain/networks/solana/tokens/${mint}/trades/range`, {}, config.candlePages); }
         catch (e) {
-          const t = await api.token(mint).catch(() => null);
+          if (isLimit(e)) throw e;
+          const t = await api.token(mint).catch(x => { if (isLimit(x)) throw x; return null; });
           if (!t?.pool) throw e;
           all = await read(`/onchain/networks/solana/pools/${t.pool}/trades/range`, {}, config.candlePages);
         }
-        let big = null;
-        if (!all.complete) big = await read(`/onchain/networks/solana/tokens/${mint}/trades/range`, { trade_volume_in_usd_greater_than: config.bigTradeUsd }, 2).catch(() => null);
+        let big = null, bigFailed = false;
+        if (!all.complete) big = await read(`/onchain/networks/solana/tokens/${mint}/trades/range`, { trade_volume_in_usd_greater_than: config.bigTradeUsd }, 2).catch(() => { bigFailed = true; return null; });
         const inside = x => x.t >= t0 && x.t < t1;
         const recorded = recorder ? recorder.read(mint).filter(inside) : [];
         const trades = mergeTrades(all.trades, big ? big.trades : [], recorded).filter(inside);
@@ -191,17 +219,21 @@ export function makeLive({ get, cache, config, recorder }) {
           big: !all.complete && !!big?.complete,
           bigTradeUsd: config.bigTradeUsd,
           pages: all.pages + (big ? big.pages : 0),
+          ...(bigFailed ? { partial: true } : {}),
         };
       });
     },
 
     async top(mint) {
-      return cached('top:' + mint, 15 * MIN, async () => {
+      return cached('top:' + mint, v => (v.partial ? MIN : 15 * MIN), async () => {
         const [tr, ho] = await Promise.allSettled([
           get(`/onchain/networks/solana/tokens/${mint}/top_traders`, { traders: 20, sort: 'realized_pnl_usd_desc', include_address_label: true }),
           get(`/onchain/networks/solana/tokens/${mint}/top_holders`, { holders: 20 }),
         ]);
-        return topLists(tr.status === 'fulfilled' ? tr.value : null, ho.status === 'fulfilled' ? ho.value : null);
+        // both refused is an outage, never an empty list kept for 15 minutes
+        if (tr.status !== 'fulfilled' && ho.status !== 'fulfilled') throw worst([tr.reason, ho.reason]);
+        const lists = topLists(tr.status === 'fulfilled' ? tr.value : null, ho.status === 'fulfilled' ? ho.value : null);
+        return tr.status === 'fulfilled' && ho.status === 'fulfilled' ? lists : { ...lists, partial: true };
       });
     },
 
@@ -211,16 +243,28 @@ export function makeLive({ get, cache, config, recorder }) {
     async city() {
       const fresh = cache.get('city');
       if (fresh) return fresh;
-      const job = cache.wrap('city', 30 * MIN, () => buildCity({
+      if (lastCity === undefined) lastCity = await restored;
+      const errs = [];   // what failed along the way: a city that cannot stand says why
+      let said = false;  // a bug of ours is logged once a build, not once a token
+      const job = asShared(() => cache.wrap('city', 30 * MIN, () => buildCity({
         step: (s, n, of) => { building = { step: s, n, of }; },
-        lists: () => Promise.all(['trending', 'tail'].map(k => api.field(k).catch(() => ({ kind: k, items: [] })))),
+        fail: e => {
+          errs.push(e);
+          if (!said && !isLimit(e) && !e?.upstream && !e?.status) { said = true; log(`city: a read failed in ZUUM: ${e?.name || 'Error'}: ${String(e?.message || '').slice(0, 160)}`); }
+        },
+        lists: () => Promise.all(['trending', 'tail'].map(k => api.field(k).catch(e => { errs.push(e); return { kind: k, items: [] }; }))),
         ohlcv: mint => api.ohlcv(mint, '1h'),
         candle: (mint, t0) => api.candle(mint, '1h', t0),
         top: mint => api.top(mint),
-      }).then(c => { if (!c.towers.length) throw new Error('no candles to build from'); return c; })
-        .finally(() => { building = null; }));
-      const old = cache.stale('city');
-      if (old !== undefined) { job.catch(() => {}); return old; }
+      }).then(c => {
+        // a spent day is said as one (503), never as CoinGecko not answering
+        if (!c.towers.length) throw errs.find(isLimit) || Object.assign(new Error('no candles to build from'), { upstream: true });
+        lastCity = c;
+        state?.save('city.json', c);
+        return c;
+      }).finally(() => { building = null; })));
+      const old = lastCity || cache.stale('city');
+      if (old) { job.catch(() => {}); return old; }
       return job;
     },
 
@@ -228,13 +272,13 @@ export function makeLive({ get, cache, config, recorder }) {
     cityProgress() { return building ? { building: true, ...building } : { building: false }; },
 
     async wallet(addr) {
-      return cached('wallet:' + addr, 5 * MIN, async () => {
+      return cached('wallet:' + addr, v => (v.partial ? 30_000 : 5 * MIN), async () => {
         const [bal, pnl, trd] = await Promise.allSettled([
           get(`/onchain/wallets/${addr}/balances`, { networks: 'solana' }),
           get(`/onchain/wallets/${addr}/pnl`, { networks: 'solana', per_page: 100 }),
           get(`/onchain/networks/solana/wallets/${addr}/trades`),
         ]);
-        if ([bal, pnl, trd].every(r => r.status !== 'fulfilled')) throw bal.reason;
+        if ([bal, pnl, trd].every(r => r.status !== 'fulfilled')) throw worst([bal.reason, pnl.reason, trd.reason]);
         const v = r => (r.status === 'fulfilled' ? r.value : null);
         const w = walletSummary(addr, v(bal), v(pnl), v(trd));
         // logos for what it holds and swapped: one tokens/multi read, kept a day
@@ -244,9 +288,11 @@ export function makeLive({ get, cache, config, recorder }) {
           ...w,
           holdings: w.holdings.map(h => ({ ...h, logo: l.get(h.mint) || null })),
           swaps: w.swaps.map(x => ({ ...x, logo: l.get(x.mint) || null })),
+          // a read that failed is retried soon, not kept for five minutes
+          ...([bal, pnl, trd].some(r => r.status !== 'fulfilled') ? { partial: true } : {}),
         };
       });
     },
-  };
+  });
   return api;
 }

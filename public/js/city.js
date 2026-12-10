@@ -36,6 +36,8 @@ export function makeCity(cv, opt) {
 
   function area() {
     const W = cv.clientWidth, H = cv.clientHeight, r = s => { const el = $(s); if (!el) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? b : null; };
+    // the source bar stands on the legend: tell it how tall the legend wraps at this width, then measure
+    const cap = $('#scap'); if (cap?.offsetHeight) $('#field').style.setProperty('--caph', cap.offsetHeight + 'px');
     const band = r('.band'), L = r('#listpane'), R = r('#sidepane'), intro = r('#intro'), bar = r('#hbar');
     const phone = W < 720, sheet = L || R;
     const top = (intro ? intro.bottom : band ? band.bottom : 60) + (phone ? 10 : 28);
@@ -221,17 +223,19 @@ export function makeCity(cv, opt) {
     g.moveTo(cx + 14, wl - 95); g.lineTo(cx - 22, wl - 84); g.moveTo(cx + 14, wl - 95); g.lineTo(cx + 44, wl - 84);
     const hook = REDUCED ? 0 : Math.sin(t * 0.8) * 4; g.moveTo(cx + 4, wl - 84); g.lineTo(cx + 4, wl - 48 + hook); g.stroke();
     g.fillStyle = 'rgba(10,10,10,.5)'; g.fillRect(cx - 1, wl - 48 + hook, 10, 5);
-    // the clock along the bottom, in UTC
-    g.font = `500 9.5px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const step = A.phone ? 6 : 3;
+    // the clock along the bottom, in UTC; an hour the NOW badge would cover keeps its tick, not its label
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const nowTxt = `NOW ${hhmm(Date.now())} UTC`; g.font = `600 9.5px ${MONO}`;
+    const nw = g.measureText(nowTxt).width + 16, nx = Math.min(A.right - nw / 2, xNow);
+    g.font = `500 9.5px ${MONO}`;
+    const step = A.phone ? 6 : 3, lw = g.measureText('00:00').width;
     for (let k = 0; k <= 24; k++) {
       const tt = C.doc.from + k * HOUR, xx = x0 + k * sw;
       if (new Date(tt).getUTCHours() % step || k > 22) continue;
-      g.fillStyle = 'rgba(10,10,10,.45)'; g.fillText(hhmm(tt), xx, A.bot + 12);
-      g.fillRect(xx - 0.5, wl + 1, 1, 5);
+      g.fillStyle = 'rgba(10,10,10,.45)'; g.fillRect(xx - 0.5, wl + 1, 1, 5);
+      if (Math.abs(xx - nx) >= (nw + lw) / 2 + 6) g.fillText(hhmm(tt), xx, A.bot + 12);
     }
-    const nowTxt = `NOW ${hhmm(Date.now())} UTC`; g.font = `600 9.5px ${MONO}`;
-    const nw = g.measureText(nowTxt).width + 16, nx = Math.min(A.right - nw / 2, xNow);
+    g.font = `600 9.5px ${MONO}`;
     g.fillStyle = INK; g.beginPath(); g.roundRect(nx - nw / 2, A.bot + 2, nw, 20, 10); g.fill(); g.fillStyle = '#fff'; g.fillText(nowTxt, nx, A.bot + 12.5);
     // flags over the biggest moves, and over the one under the pointer
     C.pills = [];
@@ -324,12 +328,12 @@ export function makeCity(cv, opt) {
       + `<div class="pr">$${price(t.price)} <span class="${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)} 24h</span></div>`
       + `<p class="tip__k">1H candle · ${when}</p>`
       + `<div class="tip__mv"><b class="${x.ch >= 0 ? 'up' : 'dn'}">${pct(x.ch * 100)}</b><span>${usd(x.v)} traded in the hour</span></div>`
-      + (s ? `<p class="tip__why">${esc(s.finding)}</p><p class="tip__src">${s.n.toLocaleString('en-US')} trades by ${s.wallets} wallets, read in full from CoinGecko</p>` : '')
+      + (s ? `<p class="tip__why">${esc(s.finding)}</p><p class="tip__src">${(Number(s.n) || 0).toLocaleString('en-US')} trades by ${Number(s.wallets) || 0} wallets, read in full from CoinGecko</p>` : '')
       + (opt.mini ? '<canvas class="tip__mini" aria-hidden="true"></canvas>' : '')
       + `<p class="tip__on">Click for its card · scroll in to zuum into the candle</p>`;
     clearTimeout(miniT);
     const mc = tip.querySelector('.tip__mini');
-    if (mc) miniT = setTimeout(() => { if (C.hover === T) opt.mini(t, mc, x.t0); }, 140);
+    if (mc) miniT = setTimeout(() => { if (C.hover === T) opt.mini(t, mc, x.t0); }, 250);
     tip.hidden = false; place(T);
   }
   function place(T) {

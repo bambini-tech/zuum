@@ -21,7 +21,7 @@ export function makeLoader(host, { size = 'lg', veil = true } = {}) {
     + `<p class="ld__pct"><b>0</b><span>%</span></p><p class="ld__lbl"></p><p class="ld__note" hidden></p></div>`;
   host.append(el);
   const rect = el.querySelector('rect'), pct = el.querySelector('.ld__pct b'), lbl = el.querySelector('.ld__lbl'), note = el.querySelector('.ld__note');
-  let shown = 0, ceil = 0, rate = 0.03, timer = 0, out = 0, at = 0, cfg = {};
+  let shown = 0, ceil = 0, rate = 0.03, timer = 0, out = 0, at = 0, cfg = {}, filling = null;
 
   const paint = () => {
     const p = Math.max(0, Math.min(100, shown));
@@ -41,6 +41,8 @@ export function makeLoader(host, { size = 'lg', veil = true } = {}) {
     /* Show it, or move it on to its next phase. restart: a new read, from 0. */
     show(label, o = {}) {
       clearTimeout(out); out = 0;
+      // a new read while the last one's fill runs: the fill stops (its done() resolves), the mark stays up
+      if (filling) { clearTimeout(timer); timer = 0; const f = filling; filling = null; f(); }
       const fresh = el.hidden || el.classList.contains('is-out') || o.restart;
       cfg = o; lbl.textContent = label;
       if (fresh) { shown = 0; note.hidden = true; at = Date.now(); paint(); }
@@ -55,10 +57,12 @@ export function makeLoader(host, { size = 'lg', veil = true } = {}) {
       if (el.hidden || el.classList.contains('is-out')) return Promise.resolve();
       clearTimeout(timer); timer = 0;
       return new Promise(res => {
+        filling = res;
         const fill = () => {
+          if (filling !== res) return;   // show() took over
           shown += (100 - shown) * 0.45; if (100 - shown < 0.6) shown = 100; paint();
           if (shown < 100 && !REDUCED) { timer = setTimeout(fill, 30); return; }
-          timer = 0; L.hide(); res();
+          timer = 0; filling = null; L.hide(); res();
         };
         fill();
       });

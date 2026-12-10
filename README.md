@@ -94,13 +94,25 @@ flowchart LR
   stay true: a closed candle's trades six hours (they never change), lists
   five to ten minutes, a token card five minutes, hourly candles one minute,
   the mint map a day. One visitor's read serves the next.
-- **No duplicate reads.** Requests in flight are shared, and a stale skyline
-  is served while the next one builds.
+- **No duplicate reads.** Requests in flight are shared, a stale skyline is
+  served while the next one builds, and a failed read is remembered for a
+  moment (a token CoinGecko does not know for ten minutes), so a miss or an
+  outage is not asked for again on every request.
 - **Batches over loops.** `tokens/multi` prices and draws 30 tokens in one
   call; the wallet scan's three reads run side by side.
-- **Guards.** Only the routes on an allowlist can be called, each visitor has
-  a rate limit, and a daily credit cap (`DAILY_CREDIT_CAP`) stops spending
-  before the plan does. A skyline build costs about 30 to 75 credits.
+- **Guards.** Only the routes on an allowlist can be called. Each visitor has
+  a rate limit and a share of the credits (1,000 an hour, 3,000 a day; cached
+  answers are free). The share binds once half the day is spent: on an
+  ordinary day people behind one address (an office, a venue) never stop each
+  other, and on a busy one no single visitor can spend the rest of the day. A
+  daily credit cap (`DAILY_CREDIT_CAP`) stops spending before the plan does,
+  and its last tenth is kept for what every visitor shares, the skyline and
+  the lists. A skyline build costs about 30 to 75 credits.
+- **Half answers are never kept as whole ones.** A read that was refused or
+  failed halfway (a candle without its big trades, a token without its
+  safety facts) is kept a minute at most and read again, never for hours.
+- **Light on the wire.** Answers and files are compressed (brotli or gzip),
+  and a file that has not changed is a 304.
 - **The key never leaves the server.** The browser talks only to ZUUM, and
   the key is never logged, returned or committed.
 
@@ -413,6 +425,9 @@ never printed).
 | `DATA_DIR` | Where recorded trades are kept (a volume in production) |
 | `RECORD_TOKENS`, `RECORD_INTERVAL_S` | Mints whose trades are recorded, and how often |
 | `DAILY_CREDIT_CAP`, `RATE_PER_MINUTE`, `WALLET_PER_MINUTE` | Spending guards: credits a day, requests per visitor a minute |
+| `VISITOR_CREDITS_HOUR`, `VISITOR_CREDITS_DAY` | One visitor's share of the credits, an hour and a day (default 1,000 and 3,000), held to once half the day's credits are spent |
+| `PERSIST_STATE` | Keep the day's credit count and the last skyline in `DATA_DIR` across restarts (on by default on Railway) |
+| `CACHE_MB` | Memory for cached answers (default 96) |
 | `BIG_TRADE_USD` | Size floor of the big-trades read |
 | `TOP_CATEGORY` | CoinGecko category the Top list ranks (default `solana-ecosystem`) |
 | `CANDLE_PAGES`, `CANDLE_PER_MINUTE` | Pages of 300 trades read for one candle (default 4), and candles opened per visitor a minute |
@@ -427,19 +442,29 @@ git config core.hooksPath .githooks   # secret scan before every commit
 ```
 
 **Deploy.** ZUUM runs on Railway with `railway.json`: start command
-`npm start`, health check `/health`. Set the variables above in Railway and
-mount a volume at `DATA_DIR` for the recorder.
+`node server/index.mjs`, health check `/health`. Set the variables above in
+Railway and mount a volume at `DATA_DIR` for the recorder and the server's
+state (the day's credit count and the last skyline).
 
 ## Security
 
 - **The key stays on the server.** The browser talks only to ZUUM's server,
   which adds the key in a header for allowlisted routes only, and never logs it
   or returns it.
-- **Spending is capped:** per-visitor rate limits, a daily credit cap, and
-  shared caches with in-flight deduplication.
+- **Spending is capped:** per-visitor rate limits and credit shares (an IPv6
+  visitor counts as its /64; the shares bind once half the day is spent), a
+  daily credit cap that survives a restart, and shared caches with in-flight
+  deduplication. Every limit's memory is bounded, and a flood of new
+  addresses never locks out the next visitor.
+- **CoinGecko calls never follow a redirect,** so the key can only ever go to
+  CoinGecko's host.
 - **Strict content security policy:** the page runs only its own scripts and
   styles and talks only to its own server. Token logos come through ZUUM's
-  server, from CoinGecko's image hosts only.
+  server, from CoinGecko's image hosts only: an image type, at most 256 KB,
+  cut off as it streams, and an SVG can never run as a page.
+- **One request can fail, the server never does:** a malformed address is a
+  404, and an error ends only its own request, said for what it is (a limit,
+  CoinGecko not answering, or ZUUM).
 - **Token text is never trusted:** names and symbols are always escaped.
 - **Leak checks:** a secret scan runs in CI and before every commit, and tests
   hold the page to the policy.

@@ -1,6 +1,6 @@
 /* Small DOM helpers. Token names and symbols come from whoever launched the
    token, so every one of them goes through esc() or textContent. */
-export { usd, short } from '../lib/inside.js';
+export { usd, price, short } from '../lib/inside.js';
 export { ago } from '../lib/time.js';
 import { span } from '../lib/time.js';
 
@@ -9,19 +9,6 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 export const DPR = () => Math.min(2, window.devicePixelRatio || 1);
-
-/* prices: enough significant digits for a $0.00001234 token, no more */
-export function price(v) {
-  if (v == null || !Number.isFinite(v)) return '–';
-  if (v >= 1000) return v.toLocaleString('en-US', { maximumFractionDigits: 0 });
-  if (v >= 1) return v.toFixed(v >= 100 ? 2 : 3);
-  if (v === 0) return '0';
-  const z = Math.max(0, -Math.floor(Math.log10(v)) - 1);
-  if (z >= 4) return '0.0' + subDigits(z) + Math.round(v * 10 ** (z + 4)).toString().replace(/0+$/, '');
-  return v.toFixed(Math.min(10, z + 4));
-}
-const SUB = '₀₁₂₃₄₅₆₇₈₉';
-const subDigits = n => String(n).split('').map(d => SUB[d]).join('');
 
 export const pct = v => (v == null || !Number.isFinite(v) ? '–' : (v >= 0 ? '+' : '') + v.toFixed(Math.abs(v) >= 100 ? 0 : 1) + '%');
 export const signed = (v, f) => (v == null || !Number.isFinite(v) ? '–' : (v >= 0 ? '+' : '-') + f(Math.abs(v)));

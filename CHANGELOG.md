@@ -3,6 +3,70 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.17.0] - 2026-12-10
+
+### Added
+- Every visitor has a fair share of ZUUM's daily CoinGecko credits (1,000
+  an hour, 3,000 a day; what is already cached costs nothing), so no single
+  visitor or script can use up the day for everyone. The share only holds
+  once half the day's credits are spent, so people exploring together from
+  one office or network never stop each other on an ordinary day. The
+  skyline and the lists, which everyone shares, cost no visitor anything,
+  and the last tenth of the day is kept for them.
+- The day's credit count and the last skyline survive a restart: after a
+  deploy the home page stands at once instead of waiting for a new build.
+
+### Changed
+- Pages load lighter: the page's code and every answer are compressed, and
+  a returning visitor's browser gets "not changed" for files it already has.
+- The Top list leaves out tokens whose price barely moves (tokenised funds,
+  pegged and staked dollars, gold-backed tokens): their candles hold no story,
+  and they were half of the thirty the field draws.
+- Link previews have more time to read a candle, so a freshly shared candle
+  link shows its own finding instead of the plain card more often.
+- On narrower screens (1024 to 1280 px wide) the home page no longer
+  overlaps: the skyline's source line sits above its legend, the view switch
+  has the top line to itself, and the five list tabs stay on one line. The
+  clock under the skyline leaves out an hour the "now" badge would cover.
+- Long token names and symbols end in an ellipsis on the token card and in
+  the chart window instead of running into the buttons.
+- The chart window takes the keyboard focus when it opens and gives it back
+  when it closes; Escape also closes the skyline's source panel, and the
+  watchlist star has a name for screen readers.
+- The skyline's build progress is asked for less often, and not at all
+  while the tab is in the background. The hover chart waits a moment longer,
+  so sweeping the pointer across the field reads fewer charts.
+
+### Fixed
+- When CoinGecko does not answer, ZUUM says so instead of showing an empty
+  list of top traders or holders, and asks again soon rather than keeping a
+  half answer for minutes. A token that does not exist, or an outage, is no
+  longer asked for again on every request.
+- Each error now says what really happened: a limit, CoinGecko not
+  answering, or a problem on ZUUM's side.
+- A token name with a "$" in it can no longer garble a link preview.
+- Token logos are read only as images, at most 256 KB, cut off as they
+  stream; a logo link with a port, a login or a fragment is refused.
+- A candle, token or wallet read that was cut short (a limit reached halfway,
+  or CoinGecko failing one of its reads) is kept for a minute at most and read
+  again, instead of being kept for hours as if it were complete.
+- When the day's credits are spent, the skyline says so instead of reporting
+  that CoinGecko did not answer.
+- A flood of new visitors can no longer lock out the next one.
+- Back after landing on a shared link now leaves ZUUM as expected, instead of
+  getting stuck on the same page.
+- Switching the timeframe while a chart is still loading no longer shows
+  the candles of the earlier timeframe.
+- Enter in the search opens the first result even before the list appears.
+- Prices and dollar amounts round correctly at the edges: $999,999 reads
+  $1.00M (not $1000.0K), tiny and negative prices keep their digits, and an
+  unknown time or profit shows "–" instead of a wrong number.
+- A damaged or hand-edited entry in the browser's saved watchlist, wallets or
+  nicknames is dropped or cleaned instead of breaking the page.
+- The share card: a picture drawn for an earlier card never lands in a newer
+  one, a browser that cannot draw it gets a clear note, and the link can
+  still be copied. The chart's price axis never goes below zero.
+
 ## [0.16.4] - 2026-12-10
 
 ### Fixed

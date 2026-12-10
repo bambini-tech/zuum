@@ -21,6 +21,9 @@ test('ago: whole units, switching where people switch', () => {
   assert.equal(ago(d(30), NOW), '1mo ago');
   assert.equal(ago(d(400), NOW), '1y ago');
   assert.equal(ago(NOW + 5000, NOW), 'just now');   // a clock a little ahead
+  assert.equal(ago(undefined, NOW), '–');   // no time known says so
+  assert.equal(ago(null, NOW), '–');
+  assert.equal(ago(NaN, NOW), '–');
 });
 
 test('span: an age on a card, in the same units', () => {
@@ -28,5 +31,7 @@ test('span: an age on a card, in the same units', () => {
   assert.equal(span(m(84), NOW), '1h');
   assert.equal(span(h(36), NOW), '1d');
   assert.equal(span(d(263.7), NOW), '263d');
+  assert.equal(span(undefined, NOW), '–');
+  assert.equal(span(null, NOW), '–');
   assert.equal(span(d(365 * 1.46), NOW), '1.4y');
 });

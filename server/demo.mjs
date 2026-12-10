@@ -79,11 +79,15 @@ function hourly(t) {
     return out.map(([ts, o, h, l, c, v]) => [ts, o * k, h * k, l * k, c * k, v]);
   });
 }
-function group(list, size) {
+/* Longer candles from shorter ones, on the longer timeframe's UTC grid, as
+   CoinGecko's are: a 4h candle opens at 00, 04, 08 ... UTC, a day at 00. */
+function group(list, span) {
   const out = [];
-  for (let i = list.length % size; i < list.length; i += size) {
-    const g = list.slice(i, i + size);
-    out.push([g[0][0], g[0][1], Math.max(...g.map(x => x[2])), Math.min(...g.map(x => x[3])), g[g.length - 1][4], g.reduce((a, x) => a + x[5], 0)]);
+  let cur = null;
+  for (const [ts, o, hi, lo, c, v] of list) {
+    const at = Math.floor(ts / span) * span;
+    if (cur && cur[0] === at) { cur[2] = Math.max(cur[2], hi); cur[3] = Math.min(cur[3], lo); cur[4] = c; cur[5] += v; }
+    else out.push(cur = [at, o, hi, lo, c, v]);
   }
   return out;
 }
@@ -111,8 +115,8 @@ function minutes(t) {
   });
 }
 const candlesOf = (t, tf) => {
-  if (tf === '1m' || tf === '5m' || tf === '15m') { const m = minutes(t); return (tf === '1m' ? m : group(m, tf === '5m' ? 5 : 15)).slice(-200); }
-  const h = hourly(t); return tf === '1h' ? h.slice(-200) : tf === '4h' ? group(h, 4).slice(-200) : group(h, 24).slice(-200);
+  if (tf === '1m' || tf === '5m' || tf === '15m') { const m = minutes(t); return (tf === '1m' ? m : group(m, (tf === '5m' ? 5 : 15) * MINUTE)).slice(-200); }
+  const h = hourly(t); return tf === '1h' ? h.slice(-200) : tf === '4h' ? group(h, 4 * HOUR).slice(-200) : group(h, 24 * HOUR).slice(-200);
 };
 
 /* The trades of one candle: direction leans with the candle, sizes by persona,

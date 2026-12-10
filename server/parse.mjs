@@ -73,15 +73,24 @@ export function solanaMints(json) {
 /* A dollar stablecoin: a USD-named symbol at a dollar. Its candles hold no
    story, so the Top list leaves it out (CoinGecko still lists it). */
 const isStable = c => /usd|dai|eur/i.test(String(c?.symbol || '')) && Math.abs((num(c?.current_price) ?? 0) - 1) < 0.03;
+/* A pegged or yield token (a tokenised treasury or fund, a staked dollar, a
+   token on gold): its price barely moved in a day and in the last hour.
+   Its candles hold no story either; on 2026-12-10 such tokens were half of
+   the thirty the field draws. A token without a day's change is kept. */
+export const isPegged = c => {
+  const day = num(c?.price_change_percentage_24h_in_currency) ?? num(c?.price_change_percentage_24h);
+  const hour = num(c?.price_change_percentage_1h_in_currency);
+  return day != null && Math.abs(day) < 0.25 && (hour == null || Math.abs(hour) < 0.15);
+};
 
 /** The biggest Solana tokens, as CoinGecko ranks them by market cap
-    (/coins/markets on a category), with their mints. Quote tokens and
-    stablecoins are left out: a candle of USDC says nothing. */
+    (/coins/markets on a category), with their mints. Quote tokens,
+    stablecoins and pegged tokens are left out: a candle of USDC says nothing. */
 export function topFromMarkets(json, mints) {
   const out = [], seen = new Set();
   for (const c of arr(json)) {
     const mint = mints.get(c?.id);
-    if (!mint || QUOTES.has(mint) || seen.has(mint) || isStable(c)) continue;
+    if (!mint || QUOTES.has(mint) || seen.has(mint) || isStable(c) || isPegged(c)) continue;
     seen.add(mint);
     out.push({
       mint,

@@ -154,14 +154,15 @@ export function makeCinema(host, opt) {
 
   function popHTML(b) {
     const res = v.res, sym = esc(opt.sym());
-    if (b.others) return `<div class="pop" role="dialog" aria-label="Smaller wallets"><div class="pop__h"><span class="addr">${b.count} smaller wallets</span><button class="chip chip--x" data-v="unsel" aria-label="Close">✕</button></div><dl class="kv"><dt>${b.buy ? 'Bought' : 'Sold'} together</dt><dd>${usd(b.usd)}</dd><dt>Trades</dt><dd>${b.n}</dd></dl><p class="note">Grouped so the stack stays readable. Every one of them is in the candle's volume.</p></div>`;
+    if (b.others) return `<div class="pop" role="dialog" aria-label="Smaller wallets"><div class="pop__h"><span class="addr">${Number(b.count) || 0} smaller wallets</span><button class="chip chip--x" data-v="unsel" aria-label="Close">✕</button></div><dl class="kv"><dt>${b.buy ? 'Bought' : 'Sold'} together</dt><dd>${usd(b.usd)}</dd><dt>Trades</dt><dd>${Number(b.n) || 0}</dd></dl><p class="note">Grouped so the stack stays readable. Every one of them is in the candle's volume.</p></div>`;
     const side = b.buy ? res.bv : res.sv, tr = opt.trader(b.a), following = opt.followed(b.a);
     const span = b.first === b.last ? new Date(b.first).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : `${new Date(b.first).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })} – ${new Date(b.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
     return `<div class="pop" role="dialog" aria-label="Wallet"><div class="pop__h"><span class="pop__n"><span class="addr" title="${esc(b.a)}">${esc(v.nameOf(b.a))}</span><button class="chip chip--ic" data-v="nick" aria-label="Nickname this wallet" title="Nickname"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8M3 10.2 10.9 2.3a1 1 0 0 1 1.4 0l1.4 1.4a1 1 0 0 1 0 1.4L5.8 13 2.5 13.5 3 10.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button></span><span><button class="chip" data-v="copy">Copy</button> <button class="chip chip--x" data-v="unsel" aria-label="Close">✕</button></span></div>`
       + `<div class="tags">${b.labels.length ? b.labels.map(l => `<span class="tag${l.key ? ' tag--k' : ''}">${esc(l.t)}</span>`).join('') : '<span class="tag">Wallet</span>'}</div>`
-      + `<dl class="kv"><dt>${b.buy ? 'Bought' : 'Sold'} in this candle</dt><dd class="${b.buy ? 'up' : 'dn'}">${usd(b.usd)}</dd><dt>Share of the ${b.buy ? 'buying' : 'selling'}</dt><dd>${Math.round((b.usd / (side || 1)) * 100)}%</dd><dt>Trades</dt><dd>${b.n} · ${esc(span)}</dd>`
-      + (tr ? `<dt>Realised PnL in ${sym}</dt><dd class="${tr.realized >= 0 ? 'up' : 'dn'}">${tr.realized >= 0 ? '+' : '-'}${usd(Math.abs(tr.realized))}</dd>` : '')
-      + `<dt>Candles traded on this chart</dt><dd>${opt.reach(b.a)}</dd></dl>`
+      + `<dl class="kv"><dt>${b.buy ? 'Bought' : 'Sold'} in this candle</dt><dd class="${b.buy ? 'up' : 'dn'}">${usd(b.usd)}</dd><dt>Share of the ${b.buy ? 'buying' : 'selling'}</dt><dd>${Math.round((b.usd / (side || 1)) * 100)}%</dd><dt>Trades</dt><dd>${Number(b.n) || 0} · ${esc(span)}</dd>`
+      // an unknown PnL reads as unknown, never as a gain of $0.00
+      + (tr ? `<dt>Realised PnL in ${sym}</dt>${Number.isFinite(tr.realized) ? `<dd class="${tr.realized >= 0 ? 'up' : 'dn'}">${tr.realized >= 0 ? '+' : '-'}${usd(Math.abs(tr.realized))}</dd>` : '<dd>–</dd>'}` : '')
+      + `<dt>Candles traded on this chart</dt><dd>${esc(opt.reach(b.a))}</dd></dl>`
       + `<div class="pop__b"><button class="btn" data-v="scan">Scan wallet</button><button class="btn btn--ghost" data-v="follow" aria-pressed="${following}">${following ? '★ Following' : '☆ Follow'}</button></div></div>`;
   }
 
@@ -280,7 +281,7 @@ export function makeCinema(host, opt) {
     else if (a === 'retry') opt.retry?.(v.i);
     else if (a === 'scan' && v.sel) opt.onScan(v.sel.a);
     else if (a === 'nick' && v.sel) opt.onNick?.(v.sel.a);
-    else if (a === 'copy' && v.sel) navigator.clipboard?.writeText(v.sel.a).then(() => toast('Address copied.'), () => toast(v.sel.a));
+    else if (a === 'copy' && v.sel) { const addr = v.sel.a; navigator.clipboard?.writeText(addr).then(() => toast('Address copied.'), () => toast(addr)); }
     else if (a === 'follow' && v.sel) { opt.onFollow(v.sel.a, v.sel.labels?.find(l => l.key)?.t || null); v.refollow(); }
   });
   return v;
