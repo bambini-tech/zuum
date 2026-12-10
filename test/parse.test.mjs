@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fieldFromPools, logosFromMulti, solanaMints, topFromMarkets, chainFacts, tokenSummary, candles, tradeOf, mergeTrades, topLists, walletSummary, QUOTES } from '../server/parse.mjs';
+import { fieldFromPools, logosFromMulti, solanaMints, topFromMarkets, chainFacts, tokenSummary, candles, tradeOf, mergeTrades, topLists, walletSummary, QUOTES, decode } from '../server/parse.mjs';
 
 const MINT = 'MoSS1111111111111111111111111111111111111aa';
 const POOL = 'PooL1111111111111111111111111111111111111aa';
@@ -152,4 +152,15 @@ test('Top: the on-chain side from one tokens/multi read', () => {
   assert.equal(x.buyers, 7);
   assert.equal(x.sells, 4);
   assert.equal(chainFacts(null).size, 0);
+});
+
+test('token text arrives HTML-encoded sometimes: decoded once to plain text', () => {
+  assert.equal(decode('W&amp;K'), 'W&K');
+  assert.equal(decode('Wikie &amp; Keijo'), 'Wikie & Keijo');
+  assert.equal(decode('&lt;b&gt; &quot;x&quot; &#39;y&#x27;'), '<b> "x" \'y\'');
+  assert.equal(decode('&amp;lt;'), '&lt;'); // once, not twice
+  assert.equal(decode('AT&T &unknown; &#0;'), 'AT&T &unknown; &#0;');
+  const w = walletSummary(W1, { data: { attributes: { balances: [{ address: MINT, symbol: 'W&amp;K', name: 'Wikie &amp; Keijo', value_usd: '5' }] } } }, null, null);
+  assert.equal(w.holdings[0].symbol, 'W&K');
+  assert.equal(w.holdings[0].name, 'Wikie & Keijo');
 });
