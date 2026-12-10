@@ -7,7 +7,15 @@
 
    CreditLedger: what one visitor may spend from CoinGecko, an hour and a
    day. Cache hits are free; only a call that really goes out counts. Work
-   shared by everyone (the city, the lists) is charged to nobody.
+   shared by everyone (the city, the lists) is charged to nobody. A share
+   binds once the day is half spent (DailyBudget.tight): on an ordinary day
+   nobody is held to it, so people behind one address (an office, a venue,
+   one home network) never stop each other; on a busy day the heaviest
+   addresses stop first and the rest of the day stays for everyone else.
+
+   Both maps are bounded: past their size the oldest entry makes room, so a
+   flood of new addresses costs memory only up to the cap and never locks
+   out the next visitor.
 
    DailyBudget: every upstream call costs one credit; past the day's cap the
    server answers from its cache or says the budget is spent, so a flood can
@@ -51,10 +59,11 @@ export class RateLimiter {
   hit(key, limit) {
     const t = this.now();
     if (t - this.lastSweep > this.windowMs) this.sweep(t);
-    // a flood of new keys shares one window past the cap: the map stays bounded
-    if (!this.windows.has(key) && this.windows.size >= this.maxKeys) key = String(key).split(':')[0] + ':overflow';
     const w = this.windows.get(key);
     if (!w || t - w.start >= this.windowMs) {
+      // a new window goes to the end: the map runs oldest first, and past the cap the oldest makes room
+      if (w) this.windows.delete(key);
+      else if (this.windows.size >= this.maxKeys) this.windows.delete(this.windows.keys().next().value);
       this.windows.set(key, { start: t, count: 1 });
       return limit >= 1;
     }
@@ -75,11 +84,10 @@ export class CreditLedger {
   take(key) {
     const t = this.now(), hour = Math.floor(t / HOUR), day = Math.floor(t / DAY);
     let e = this.spent.get(key);
-    if (!e && this.spent.size >= this.maxKeys) {
-      for (const [k, x] of this.spent) if (x.day !== day) this.spent.delete(k);
-      if (this.spent.size >= this.maxKeys) { key = 'overflow'; e = this.spent.get(key); }
+    if (!e) {
+      if (this.spent.size >= this.maxKeys) this.spent.delete(this.spent.keys().next().value);   // the first one in makes room
+      e = { hour, h: 0, day, d: 0 }; this.spent.set(key, e);
     }
-    if (!e) { e = { hour, h: 0, day, d: 0 }; this.spent.set(key, e); }
     if (e.day !== day) Object.assign(e, { day, d: 0 });
     if (e.hour !== hour) Object.assign(e, { hour, h: 0 });
     if (e.h >= this.perHour || e.d >= this.perDay) return false;
@@ -114,6 +122,10 @@ export class DailyBudget {
   }
 
   get left() { this.roll(); return Math.max(0, this.cap - this.used); }
+
+  /** Half of what visitors may spend today is spent: from here on each
+      address is held to its own share (CreditLedger). */
+  get tight() { this.roll(); return this.used >= (this.cap - this.reserve) / 2; }
 
   /** What survives a restart: the day and what it has used. */
   toJSON() { this.roll(); return { day: this.day, used: this.used }; }

@@ -106,17 +106,20 @@ const slim = t => ({
   buys: t.buys ?? null, sells: t.sells ?? null, buyers: t.buyers ?? null, sellers: t.sellers ?? null,
 });
 
-/* a few reads at a time: the city never bursts the upstream */
-async function each(items, k, fn) {
+/* a few reads at a time: the city never bursts the upstream. A read that
+   fails leaves its slot empty and is reported, so a city that cannot stand
+   can say why. */
+async function each(items, k, fn, fail) {
   const out = new Array(items.length); let i = 0;
   await Promise.all(Array.from({ length: Math.min(k, items.length) }, async () => {
-    while (i < items.length) { const j = i++; out[j] = await fn(items[j], j).catch(() => null); }
+    while (i < items.length) { const j = i++; out[j] = await fn(items[j], j).catch(e => { try { fail?.(e); } catch { /* a report only */ } return null; }); }
   }));
   return out;
 }
 
 /** Build the city. `src` gives the reads: lists(), ohlcv(mint), candle(mint, t0), top(mint),
-    and, optionally, step(name, done, of): where the build is, for the page's loader. */
+    and, optionally, step(name, done, of): where the build is, for the page's loader,
+    and fail(error): a read that failed. */
 export async function buildCity(src, now = Date.now()) {
   const step = (s, n = 0, of = 0) => { try { src.step?.(s, n, of); } catch { /* a report, never a failure */ } };
   step('pools');
@@ -125,7 +128,7 @@ export async function buildCity(src, now = Date.now()) {
   let done = 0; step('candles', 0, toks.length);
   const series = await each(toks, 4, async t => {
     try { return { mint: t.mint, candles: (await src.ohlcv(t.mint)).candles }; } finally { step('candles', ++done, toks.length); }
-  });
+  }, src.fail);
   const ok = series.filter(Boolean);
   const p = pick(ok, now);
   done = 0; step('trades', 0, p.stars.length);
@@ -134,7 +137,7 @@ export async function buildCity(src, now = Date.now()) {
       const [read, top] = await Promise.all([src.candle(x.mint, x.t0), src.top(x.mint).catch(() => ({}))]);
       return readStar(x, read, top || {});
     } finally { step('trades', ++done, p.stars.length); }
-  });
+  }, src.fail);
   step('done');
   const key = x => x.mint + ':' + x.t0;
   const star = new Map(p.stars.map((x, k) => [key(x), reads[k]]).filter(([, r]) => r));

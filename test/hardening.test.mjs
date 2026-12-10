@@ -61,13 +61,20 @@ test('a visitor is an IPv4 address or an IPv6 /64', () => {
   assert.notEqual(visitorKey('2001:db8:1:2::1'), visitorKey('2001:db8:1:3::1'));
 });
 
-test('the rate limiter stays bounded under a flood of new visitors', () => {
-  const r = new RateLimiter(60_000, () => 0, 3);
-  for (const k of ['a', 'b', 'c']) assert.ok(r.hit('all:' + k, 5));
-  for (let k = 0; k < 5; k++) assert.ok(r.hit('all:new' + k, 5));   // past the cap new keys share one window
-  assert.equal(r.windows.size, 4);
-  assert.equal(r.hit('all:another', 5), false);
-  assert.ok(r.hit('all:a', 5));                                       // a known visitor keeps their own
+test('the rate limiter stays bounded under a flood of new visitors, and the next visitor still gets in', () => {
+  let now = 0;
+  const r = new RateLimiter(60_000, () => now, 3);
+  for (const k of ['a', 'b', 'c']) assert.ok(r.hit('all:' + k, 2));
+  assert.ok(r.hit('all:a', 2));
+  assert.equal(r.hit('all:a', 2), false);                             // a is over its limit
+  for (let k = 0; k < 50; k++) assert.ok(r.hit('all:flood' + k, 2));  // a flood of new keys: each one still answered
+  assert.equal(r.windows.size, 3);                                    // and the map never grows past its cap
+  assert.ok(r.hit('all:next', 2));                                    // the next real visitor is not locked out
+  now += 30_000;
+  assert.ok(r.hit('all:next', 2));
+  assert.equal(r.hit('all:next', 2), false);                          // a known visitor keeps their own count
+  now += 30_000;
+  assert.ok(r.hit('all:next', 2));                                    // a new window
 });
 
 test("a visitor's credit share: an hour and a day, then the next ones", () => {
@@ -83,9 +90,9 @@ test("a visitor's credit share: an hour and a day, then the next ones", () => {
   assert.ok(l.take('a'));
   const m = new CreditLedger({ perHour: 1, perDay: 10, maxKeys: 2, now: () => now });
   assert.ok(m.take('x')); assert.ok(m.take('y'));
-  assert.ok(m.take('z'));
-  assert.equal(m.take('w'), false);                // past the cap, new keys share one share
-  assert.ok(m.spent.size <= 3);
+  for (let k = 0; k < 20; k++) assert.ok(m.take('new' + k));   // past the cap the first one in makes room
+  assert.equal(m.spent.size, 2);
+  assert.equal(m.take('new19'), false);            // a known key keeps its own count
 });
 
 test('the daily budget keeps its last share for the shared work, and survives a restart', () => {
@@ -160,16 +167,37 @@ test("cache: someone else's spent share does not fail the visitors who joined th
   assert.equal(await second, 'mine');
 });
 
-test("a visitor's reads are charged to that visitor, shared work to nobody, and no redirect is followed", async () => {
-  const fake = async (url, opts) => { assert.equal(opts.redirect, 'error'); return ok({ data: [] }); };
-  const ledger = new CreditLedger({ perHour: 1, perDay: 5 }), budget = new DailyBudget(100);
+test("a visitor's reads are charged to that visitor, across awaits; shared work to nobody; no redirect is followed", async () => {
+  const fake = async (url, opts) => { assert.equal(opts.redirect, 'error'); await new Promise(r => setTimeout(r, 2)); return ok({ data: [] }); };
+  const ledger = new CreditLedger({ perHour: 2, perDay: 5 }), budget = new DailyBudget(100);
+  for (let k = 0; k < 50; k++) budget.take();      // a busy day: shares bind
   const get = makeUpstream({ config: CG, budget, ledger, fetchImpl: fake });
-  await asVisitor('v1', () => get(POOLS));
-  await assert.rejects(asVisitor('v1', () => get(POOLS)), e => e.code === 'visitor');
+  // one request that reads, waits, reads again, waits and tries a third: all of it is v1's
+  await assert.rejects(asVisitor('v1', async () => {
+    await get(POOLS);
+    await new Promise(r => setTimeout(r, 5));
+    await Promise.resolve().then(() => get(POOLS));
+    await new Promise(r => setImmediate(r));
+    return get(POOLS);
+  }), e => e.code === 'visitor');
   await asVisitor('v2', () => get(POOLS));
   await asVisitor('v1', () => asShared(() => get(POOLS)));   // the city or the lists, inside v1's request
   assert.equal(visitorOf(), null);
-  assert.equal(budget.left, 97);
+  assert.equal(budget.left, 46);
+});
+
+test("a share binds only on a busy day: on a quiet one, people behind one address never stop each other", async () => {
+  const now = () => Date.parse('2026-12-10T10:00:00Z');
+  const ledger = new CreditLedger({ perHour: 2, perDay: 3, now }), budget = new DailyBudget(20, now, 2);
+  const get = makeUpstream({ config: CG, budget, ledger, fetchImpl: async () => ok({ data: [] }) });
+  for (let k = 0; k < 8; k++) await asVisitor('office', () => get(POOLS));   // well past the share of 2
+  assert.equal(budget.tight, false);               // 8 of the visitors' 18: not yet half
+  await asVisitor('office', () => get(POOLS));
+  assert.equal(budget.tight, true);                // 9 of 18: from here each address keeps to its share
+  await assert.rejects(asVisitor('office', () => get(POOLS)), e => e.code === 'visitor');
+  await asVisitor('someone-else', () => get(POOLS));
+  await asShared(() => get(POOLS));
+  assert.equal(budget.left, 9);
 });
 
 test('CoinGecko not answering is told apart from a bug of ours', async () => {
@@ -184,16 +212,18 @@ test('CoinGecko not answering is told apart from a bug of ours', async () => {
   }
 });
 
-test('one visitor cannot spend more than their share; what is cached and the lists still load', async () => {
-  const s = await live({ VISITOR_CREDITS_HOUR: '2' }, async url => (new URL(String(url)).pathname.endsWith('/trending_pools')
+test('on a busy day one visitor cannot spend more than their share; what is cached and the lists still load', async () => {
+  const s = await live({ VISITOR_CREDITS_HOUR: '2', DAILY_CREDIT_CAP: '40' }, async url => (new URL(String(url)).pathname.endsWith('/trending_pools')
     ? ok({ data: [] }) : ok({ data: { attributes: { symbol: 'ABC', price_usd: '1' } } })));
-  assert.equal((await fetch(`${s.url}/api/token/${MINT}`)).status, 200);   // two reads: the token and its info
-  const r = await fetch(`${s.url}/api/token/${OTHER}`);
-  assert.equal(r.status, 429);
-  assert.match((await r.json()).error, /a lot of fresh data/);
-  assert.equal((await fetch(`${s.url}/api/token/${MINT}`)).status, 200);   // a cached answer costs nothing
-  assert.equal((await fetch(`${s.url}/api/field?k=trending`)).status, 200); // the lists are everyone's
-  s.close();
+  try {
+    for (let k = 0; k < 18; k++) s.app.budget.take();                      // the day is half spent
+    assert.equal((await fetch(`${s.url}/api/token/${MINT}`)).status, 200);   // two reads: the token and its info
+    const r = await fetch(`${s.url}/api/token/${OTHER}`);
+    assert.equal(r.status, 429);
+    assert.match((await r.json()).error, /a lot of fresh data/);
+    assert.equal((await fetch(`${s.url}/api/token/${MINT}`)).status, 200);   // a cached answer costs nothing
+    assert.equal((await fetch(`${s.url}/api/field?k=trending`)).status, 200); // the lists are everyone's
+  } finally { s.close(); }
 });
 
 test('the logo proxy reads only logos: one read for everyone, nothing too big, nothing else', async () => {
@@ -241,7 +271,10 @@ test("only ZUUM's endpoints, in their own shapes, and candle times on their time
   assert.equal((await get(`/api/candle/${MINT}?tf=1h&t=${hour + 60_000}`)).status, 400);     // on a minute, not an hour
   assert.equal((await get(`/api/candle/${MINT}?tf=4h&t=${hour - (hour % 14_400_000) + 3_600_000}`)).status, 400);
   const day = await (await get(`/api/ohlcv/${MINT}?tf=1d`)).json();
-  assert.ok(day.candles.every(c => c[0] % 86_400_000 === 0));   // the demo's days start at midnight UTC, as CoinGecko's do
+  assert.ok(day.candles.every(c => c[0] % 86_400_000 === 0));   // the demo's days start at midnight UTC, as CoinGecko's do (checked live, 2026-12-10: 1m to 1d all on the grid)
+  const four = await (await get(`/api/ohlcv/${MINT}?tf=4h`)).json();
+  const t = four.candles[four.candles.length - 2][0];
+  assert.equal((await get(`/api/candle/${MINT}?tf=4h&t=${t}`)).status, 200);            // a candle on the grid opens
 });
 
 test('Top traders: both reads refused is an outage, one refused is a partial list kept briefly', async () => {
@@ -328,6 +361,100 @@ test('Top leaves out tokens whose price barely moves: funds, pegged and staked d
   ], mints);
   assert.deepEqual(items.map(i => i.symbol), ['BONK', 'NEW']);   // a quiet day but a moving hour stays; no change known stays
   assert.equal(isPegged({ price_change_percentage_24h_in_currency: -3 }), false);
+});
+
+/* makeLive on a fake CoinGecko: `answer(path)` returns a body, or throws */
+function liveOn(answer, now = () => Date.now()) {
+  const calls = [], cache = new Cache(100, now);
+  const get = async (path, q) => { calls.push(path); return answer(path, q); };
+  return { api: makeLive({ get, cache, config: loadConfig({ COINGECKO_API_KEY: KEY }), recorder: null }), cache, calls };
+}
+const refused = () => Object.assign(new Error('visitor credit share reached'), { code: 'visitor' });
+const gone = () => Object.assign(new Error('upstream 404'), { status: 404 });
+const down = () => Object.assign(new Error('upstream 500'), { status: 500 });
+
+test('a candle read short is kept a minute, never six hours as if it were whole', async () => {
+  let now = Date.parse('2026-12-10T12:00:00Z'), big = 'refuse';
+  const t0 = Date.parse('2026-12-10T09:00:00Z');
+  const page = k => ({ data: Array.from({ length: 2 }, (_, i) => ({ id: `${k}-${i}`, attributes: { block_timestamp: new Date(t0 + 1000 * (k * 2 + i)).toISOString(), kind: 'buy', volume_in_usd: '10', tx_from_address: 'W' + k, tx_hash: `h${k}${i}`, price_to_in_usd: '1' } })), meta: { next_cursor: 'c' + k } });
+  const { api } = liveOn((path, q) => {
+    if (q?.trade_volume_in_usd_greater_than) { if (big === 'refuse') throw refused(); if (big === 'fail') throw down(); return { data: [] }; }
+    return page(q?.cursor ? Number(q.cursor.slice(1)) + 1 : 0);
+  }, () => now);
+  const a = await api.candle(MINT, '1h', t0);
+  assert.equal(a.partial, true);                   // the big-trade read was refused: this answer is short
+  assert.equal(a.complete, false);
+  now += 61_000; big = 'ok';
+  const b = await api.candle(MINT, '1h', t0);
+  assert.equal(b.partial, undefined);              // read again a minute later, whole this time
+  assert.equal(b.big, true);
+  now += 3 * 3_600_000;
+  assert.equal(await api.candle(MINT, '1h', t0), b);   // and that one is kept
+  // a refused first read is the visitor's limit, said as such: no fallback read, nothing kept
+  const { api: api2, calls } = liveOn(() => { throw refused(); });
+  await assert.rejects(api2.candle(MINT, '1h', t0), e => e.code === 'visitor');
+  assert.equal(calls.length, 1);
+});
+
+test("a token without its safety facts is kept half a minute; one that has none is kept as usual", async () => {
+  let now = Date.parse('2026-12-10T12:00:00Z'), info = 'fail';
+  const { api } = liveOn(path => {
+    if (path.endsWith('/info')) { if (info === 'fail') throw down(); if (info === 'none') throw gone(); return { data: { attributes: { gt_score: 80 } } }; }
+    return { data: { attributes: { address: MINT, symbol: 'ABC', name: 'Abc', price_usd: '1' } } };
+  }, () => now);
+  assert.equal((await api.token(MINT)).partial, true);
+  now += 31_000; info = 'ok';
+  assert.equal((await api.token(MINT)).partial, undefined);
+  info = 'none';
+  assert.equal((await api.token(OTHER)).partial, undefined);   // CoinGecko has no facts for it: nothing short about that
+});
+
+test('a wallet whose reads were refused is not "not found", and nothing about it is held', async () => {
+  let mode = 'refuse';
+  const { api } = liveOn(path => {
+    if (path.endsWith('/balances')) throw gone();
+    if (mode === 'refuse') throw refused();
+    return { data: [] };
+  });
+  await assert.rejects(api.wallet(OTHER), e => e.code === 'visitor');
+  mode = 'ok';
+  const w = await api.wallet(OTHER);               // asked again at once: answered, the refusal was not remembered
+  assert.equal(w.partial, true);
+  const all404 = liveOn(() => { throw gone(); });
+  await assert.rejects(all404.api.wallet(OTHER), e => e.status === 404);   // three times "not found" is not found
+});
+
+test('a city that cannot stand because the day is spent says so (503), and a bug of ours is a 500', async () => {
+  const s = await live({ DAILY_CREDIT_CAP: '0' }, async () => ok({ data: [] }));
+  try {
+    const r = await fetch(`${s.url}/api/city`);
+    assert.equal(r.status, 503);                   // not "CoinGecko did not answer"
+  } finally { s.close(); }
+  const logs = [];
+  const bug = createApp({ PORT: '0', COINGECKO_API_KEY: KEY, DATA_DIR: './data-test' }, {
+    log: m => logs.push(m),
+    // an answer ZUUM's own code trips over: every property read throws
+    fetchImpl: async () => { const r = ok({}); r.json = async () => new Proxy({}, { get(_, k) { if (k === 'then') return undefined; throw new TypeError('boom'); } }); return r; },
+  });
+  await new Promise(r => bug.server.listen(0, r));
+  try {
+    const r = await fetch(`http://127.0.0.1:${bug.server.address().port}/api/token/${MINT}`);
+    assert.equal(r.status, 500);
+    assert.match((await r.json()).error, /on ZUUM's side/);
+    assert.match(logs.join('\n'), /error: .*TypeError: boom/);
+  } finally { bug.server.close(); }
+});
+
+test('state: saves that overlap never leave a broken file', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'zuum-race-'));
+  const s = makeState(dir);
+  const big = k => ({ day: '2026-12-10', used: k, pad: 'x'.repeat(20_000 + k) });
+  await Promise.all(Array.from({ length: 40 }, (_, k) => s.save('budget.json', big(k))));
+  const back = await s.load('budget.json');
+  assert.ok(back && back.day === '2026-12-10' && back.pad.length === 20_000 + back.used);
+  const { readdir } = await import('node:fs/promises');
+  assert.deepEqual((await readdir(dir)).filter(f => f.endsWith('.tmp')), []);   // no temporary file left behind
+  await rm(dir, { recursive: true, force: true });
 });
 
 test('state: written whole, read back, and a failure only logs', async () => {

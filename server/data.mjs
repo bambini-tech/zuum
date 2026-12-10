@@ -17,7 +17,14 @@ const iso = ms => new Date(ms).toISOString().slice(0, 16);
    only mislead. */
 const CITY_KEEP = 6 * 60 * MIN;
 
-export function makeLive({ get, cache, config, recorder, state = null }) {
+/* A limit of ZUUM's own (a visitor's spent share, the spent day): never a
+   fact about the token, so never part of an answer that is kept. */
+const isLimit = e => e?.code === 'visitor' || e?.code === 'budget';
+/* when every read of an answer failed: a limit first (nothing is held),
+   then a real failure, and "not found" only when that is all there is */
+const worst = reasons => reasons.find(isLimit) || reasons.find(e => e?.status !== 404) || reasons[0];
+
+export function makeLive({ get, cache, config, recorder, state = null, log = () => {} }) {
   let building = null;   // the city build in progress: { step, n, of }
   /* The last city that stood, outside the cache: no other entry can push it
      out, so a visitor never waits on a build once one city stands. Read back
@@ -119,7 +126,7 @@ export function makeLive({ get, cache, config, recorder, state = null }) {
     },
 
     async token(mint) {
-      return cached('token:' + mint, 5 * MIN, async () => {
+      return cached('token:' + mint, v => (v.partial ? 30_000 : 5 * MIN), async () => {
         const [tok, info] = await Promise.allSettled([
           get(`/onchain/networks/solana/tokens/${mint}`, { include: 'top_pools' }),
           get(`/onchain/networks/solana/tokens/${mint}/info`),
@@ -128,7 +135,9 @@ export function makeLive({ get, cache, config, recorder, state = null }) {
         const s = tokenSummary(tok.value, info.status === 'fulfilled' ? info.value : null);
         // an empty answer is "not found", never a token without an address
         if (s.mint !== mint && !s.symbol && s.price == null) { const e = new Error('token not found'); e.status = 404; throw e; }
-        return { ...s, mint };
+        // its safety facts missing for any reason but "none": unknown for half a minute, not five
+        const partial = info.status !== 'fulfilled' && info.reason?.status !== 404;
+        return { ...s, mint, ...(partial ? { partial: true } : {}) };
       });
     },
 
@@ -176,7 +185,8 @@ export function makeLive({ get, cache, config, recorder, state = null }) {
        closed candle never changes, so it is kept for six hours. */
     async candle(mint, tf, t0) {
       const t1 = t0 + TFMS[tf], closed = t1 < Date.now() - MIN;
-      return cached(`candle:${mint}:${tf}:${t0}`, closed ? 360 * MIN : 0.5 * MIN, async () => {
+      // a candle read short (a refused or failed read) is kept a minute, never six hours
+      return cached(`candle:${mint}:${tf}:${t0}`, v => (v.partial ? MIN : closed ? 360 * MIN : 0.5 * MIN), async () => {
         const q = { from: iso(t0), to: iso(t1), per_page: 300 };
         const read = async (path, extra, most) => {
           let trades = [], cursor = null, pages = 0;
@@ -191,12 +201,13 @@ export function makeLive({ get, cache, config, recorder, state = null }) {
         let all;
         try { all = await read(`/onchain/networks/solana/tokens/${mint}/trades/range`, {}, config.candlePages); }
         catch (e) {
-          const t = await api.token(mint).catch(() => null);
+          if (isLimit(e)) throw e;
+          const t = await api.token(mint).catch(x => { if (isLimit(x)) throw x; return null; });
           if (!t?.pool) throw e;
           all = await read(`/onchain/networks/solana/pools/${t.pool}/trades/range`, {}, config.candlePages);
         }
-        let big = null;
-        if (!all.complete) big = await read(`/onchain/networks/solana/tokens/${mint}/trades/range`, { trade_volume_in_usd_greater_than: config.bigTradeUsd }, 2).catch(() => null);
+        let big = null, bigFailed = false;
+        if (!all.complete) big = await read(`/onchain/networks/solana/tokens/${mint}/trades/range`, { trade_volume_in_usd_greater_than: config.bigTradeUsd }, 2).catch(() => { bigFailed = true; return null; });
         const inside = x => x.t >= t0 && x.t < t1;
         const recorded = recorder ? recorder.read(mint).filter(inside) : [];
         const trades = mergeTrades(all.trades, big ? big.trades : [], recorded).filter(inside);
@@ -208,6 +219,7 @@ export function makeLive({ get, cache, config, recorder, state = null }) {
           big: !all.complete && !!big?.complete,
           bigTradeUsd: config.bigTradeUsd,
           pages: all.pages + (big ? big.pages : 0),
+          ...(bigFailed ? { partial: true } : {}),
         };
       });
     },
@@ -219,7 +231,7 @@ export function makeLive({ get, cache, config, recorder, state = null }) {
           get(`/onchain/networks/solana/tokens/${mint}/top_holders`, { holders: 20 }),
         ]);
         // both refused is an outage, never an empty list kept for 15 minutes
-        if (tr.status !== 'fulfilled' && ho.status !== 'fulfilled') throw tr.reason;
+        if (tr.status !== 'fulfilled' && ho.status !== 'fulfilled') throw worst([tr.reason, ho.reason]);
         const lists = topLists(tr.status === 'fulfilled' ? tr.value : null, ho.status === 'fulfilled' ? ho.value : null);
         return tr.status === 'fulfilled' && ho.status === 'fulfilled' ? lists : { ...lists, partial: true };
       });
@@ -232,14 +244,21 @@ export function makeLive({ get, cache, config, recorder, state = null }) {
       const fresh = cache.get('city');
       if (fresh) return fresh;
       if (lastCity === undefined) lastCity = await restored;
+      const errs = [];   // what failed along the way: a city that cannot stand says why
+      let said = false;  // a bug of ours is logged once a build, not once a token
       const job = asShared(() => cache.wrap('city', 30 * MIN, () => buildCity({
         step: (s, n, of) => { building = { step: s, n, of }; },
-        lists: () => Promise.all(['trending', 'tail'].map(k => api.field(k).catch(() => ({ kind: k, items: [] })))),
+        fail: e => {
+          errs.push(e);
+          if (!said && !isLimit(e) && !e?.upstream && !e?.status) { said = true; log(`city: a read failed in ZUUM: ${e?.name || 'Error'}: ${String(e?.message || '').slice(0, 160)}`); }
+        },
+        lists: () => Promise.all(['trending', 'tail'].map(k => api.field(k).catch(e => { errs.push(e); return { kind: k, items: [] }; }))),
         ohlcv: mint => api.ohlcv(mint, '1h'),
         candle: (mint, t0) => api.candle(mint, '1h', t0),
         top: mint => api.top(mint),
       }).then(c => {
-        if (!c.towers.length) throw Object.assign(new Error('no candles to build from'), { upstream: true });
+        // a spent day is said as one (503), never as CoinGecko not answering
+        if (!c.towers.length) throw errs.find(isLimit) || Object.assign(new Error('no candles to build from'), { upstream: true });
         lastCity = c;
         state?.save('city.json', c);
         return c;
@@ -259,7 +278,7 @@ export function makeLive({ get, cache, config, recorder, state = null }) {
           get(`/onchain/wallets/${addr}/pnl`, { networks: 'solana', per_page: 100 }),
           get(`/onchain/networks/solana/wallets/${addr}/trades`),
         ]);
-        if ([bal, pnl, trd].every(r => r.status !== 'fulfilled')) throw bal.reason;
+        if ([bal, pnl, trd].every(r => r.status !== 'fulfilled')) throw worst([bal.reason, pnl.reason, trd.reason]);
         const v = r => (r.status === 'fulfilled' ? r.value : null);
         const w = walletSummary(addr, v(bal), v(pnl), v(trd));
         // logos for what it holds and swapped: one tokens/multi read, kept a day

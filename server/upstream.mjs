@@ -36,7 +36,8 @@ export function makeUpstream({ config, budget, ledger = null, log = () => {}, fe
   async function once(url) {
     // a visitor's call is charged to that visitor's share first (spend.mjs); shared work to nobody
     const who = visitorOf();
-    if (who && ledger && !ledger.take(who)) { const e = new Error('visitor credit share reached'); e.code = 'visitor'; throw e; }
+    // a visitor past their share is held to it only once the day is half spent (see limit.mjs)
+    if (who && ledger && !ledger.take(who) && budget.tight) { const e = new Error('visitor credit share reached'); e.code = 'visitor'; throw e; }
     if (!budget.take(!who)) { const e = new Error('daily credit budget reached'); e.code = 'budget'; throw e; }
     return fetchImpl(url, {
       headers: { [config.keyHeader]: config.key, accept: 'application/json' },

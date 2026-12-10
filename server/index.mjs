@@ -82,7 +82,7 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
   state?.load('budget.json').then(s => budget.restore(s));
   const get = makeUpstream({ config, budget, ledger, log, fetchImpl });
   const recorder = !config.demo && config.recordTokens.length ? new Recorder({ get, dataDir: config.dataDir, tokens: config.recordTokens, every: config.recordEvery, log }) : null;
-  const api = config.demo ? demo : makeLive({ get, cache, config, recorder, state });
+  const api = config.demo ? demo : makeLive({ get, cache, config, recorder, state, log });
   const logos = new Cache(600, undefined, { maxBytes: 16 * 1024 * 1024, sizeOf: v => v.buf.length });
   const stats = { req: 0, api: 0, limited: 0, failed: 0 };
 
