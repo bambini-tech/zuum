@@ -6,16 +6,34 @@
 
 export const short = a => (a && a.length > 10 ? a.slice(0, 4) + '…' + a.slice(-4) : a || '');
 
+/* dollars in the unit a person reads: [divisor, decimals, suffix] */
+const unit = a => (a >= 1e12 ? [1e12, 2, 'T'] : a >= 1e9 ? [1e9, 2, 'B'] : a >= 1e6 ? [1e6, 2, 'M']
+  : a >= 1e4 ? [1e3, 1, 'K'] : a >= 1e3 ? [1e3, 2, 'K'] : a >= 1 ? [1, 0, ''] : [1, 2, '']);
 export function usd(v) {
   if (v == null || !Number.isFinite(v)) return '–';
-  const a = Math.abs(v), s = v < 0 ? '-' : '';
-  if (a >= 1e9) return s + '$' + (a / 1e9).toFixed(2) + 'B';
-  if (a >= 1e6) return s + '$' + (a / 1e6).toFixed(2) + 'M';
-  if (a >= 1e4) return s + '$' + (a / 1e3).toFixed(1) + 'K';
-  if (a >= 1e3) return s + '$' + (a / 1e3).toFixed(2) + 'K';
-  if (a >= 1) return s + '$' + a.toFixed(0);
-  return s + '$' + a.toFixed(2);
+  let a = Math.abs(v), [div, d, u] = unit(a);
+  // rounding that carries moves up a unit: $999,999 is $1.00M, never $1000.0K
+  const r = (Math.round((a / div) * 10 ** d) / 10 ** d) * div, [div2, d2, u2] = unit(r);
+  if (div2 !== div || d2 !== d) { a = r; [div, d, u] = [div2, d2, u2]; }
+  const n = (a / div).toFixed(d);
+  return (v < 0 && Number(n) !== 0 ? '-' : '') + '$' + n + u;
 }
+
+/* prices: enough significant digits for a $0.00001234 token, no more */
+export function price(v) {
+  if (v == null || !Number.isFinite(v)) return '–';
+  if (v < 0) return '-' + price(-v);
+  if (v >= 1000) return v.toLocaleString('en-US', { maximumFractionDigits: 0 });
+  if (v >= 1) return v.toFixed(v >= 100 ? 2 : 3);
+  let z = Math.max(0, -Math.floor(Math.log10(v)) - 1);
+  if (v === 0 || z > 40) return '0';
+  let d = Math.round(v * 10 ** (z + 4));
+  if (d >= 1e4) { z -= 1; d = Math.round(v * 10 ** (z + 4)); }   // rounding carried into the next digit: 0.0000999996 is 0.0001
+  if (z >= 4) return '0.0' + subDigits(z) + String(d).replace(/0+$/, '');
+  return v.toFixed(Math.min(10, z + 4));
+}
+const SUB = '₀₁₂₃₄₅₆₇₈₉';
+const subDigits = n => String(n).split('').map(d => SUB[d]).join('');
 
 /* Trades of one candle, grouped by wallet and side, biggest first. */
 export function group(trades) {

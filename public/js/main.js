@@ -120,10 +120,12 @@ function homeLoad() {
 addEventListener('resize', () => { if (HL.on) homeLoad(); });
 async function watchBuild() {
   while (cityWait) {
-    const p = await API.cityProgress();
-    if (!cityWait) return;
-    if (p?.building) { cityStep = p; homeLoad(); }
-    await new Promise(r => setTimeout(r, 600));
+    if (!document.hidden) {
+      const p = await API.cityProgress();
+      if (!cityWait) return;
+      if (p?.building) { cityStep = p; homeLoad(); }
+    }
+    await new Promise(r => setTimeout(r, 1000));
   }
 }
 
@@ -132,13 +134,14 @@ function loadCity() {
   if (!city.doc) { cityWait = true; cityStep = null; setTimeout(() => { if (cityWait) { homeLoad(); watchBuild(); } }, 150); }
   return API.city().then(d => {
     cityWait = false; cityFailed = false; city.set(d); homeLoad();
-    const s = d.src || {};
-    $('#csrc').innerHTML = `<b>Built ${utc(d.at)} UTC from CoinGecko</b><span>${s.pools} pools · ${s.ohlcv} hourly charts · ${(s.trades || 0).toLocaleString('en-US')} trades read in the ${s.stars} biggest candles</span><i aria-hidden="true">ⓘ</i>`;
+    // the server's counts, as numbers only: nothing else can land in this markup
+    const s = Object.fromEntries(['pools', 'ohlcv', 'trades', 'stars', 'wallets'].map(k => [k, Number(d.src?.[k]) || 0]));
+    $('#csrc').innerHTML = `<b>Built ${esc(utc(d.at))} UTC from CoinGecko</b><span>${s.pools} pools · ${s.ohlcv} hourly charts · ${s.trades.toLocaleString('en-US')} trades read in the ${s.stars} biggest candles</span><i aria-hidden="true">ⓘ</i>`;
     $('#csrcp').innerHTML = `<p class="csrcp__h">How CoinGecko's on-chain API builds this city</p>`
       + `<p class="csrcp__s">${d.demo ? 'Sample data: this server has no CoinGecko key. The build is the same.' : 'Rebuilt on ZUUM\'s server every 30 minutes: one copy for every visitor, so looking costs no credits.'}</p><ol class="csrcp__l">`
       + `<li><b>The pools</b><code>/onchain/networks/solana/trending_pools</code><code>/onchain/pools/megafilter</code><span>What Solana trends on, and pools with a good GeckoTerminal score, real liquidity and volume. The ${s.pools} busiest stand in the city.</span></li>`
       + `<li><b>Their hourly candles</b><code>/onchain/networks/solana/tokens/{token}/ohlcv/hour</code><span>${s.ohlcv} tokens, the last 24 hours: every tower is one of these candles.</span></li>`
-      + `<li><b>Every trade of the biggest candles</b><code>/onchain/networks/solana/tokens/{token}/trades/range</code><span>${(s.trades || 0).toLocaleString('en-US')} trades by ${s.wallets || 0} wallets in ${s.stars} candles, page by page: who moved them, the boats, the crown floors.</span></li>`
+      + `<li><b>Every trade of the biggest candles</b><code>/onchain/networks/solana/tokens/{token}/trades/range</code><span>${s.trades.toLocaleString('en-US')} trades by ${s.wallets} wallets in ${s.stars} candles, page by page: who moved them, the boats, the crown floors.</span></li>`
       + `<li><b>Who the wallets are</b><code>/onchain/networks/solana/tokens/{token}/top_traders</code><code>…/top_holders</code><span>CoinGecko's names for the addresses: exchanges, pools, known traders.</span></li></ol>`;
   }).catch(e => {
     cityWait = false; homeLoad(); cityFailed = true;
@@ -153,7 +156,7 @@ document.addEventListener('pointerdown', e => { if (!$('#csrcp').hidden && !e.ta
 
 function rowHTML(t, sel) {
   return `<button class="row" data-mint="${esc(t.mint)}" aria-current="${sel === t.mint}">${logoHTML(t)}`
-    + `<span class="row__t"><span class="row__s">${esc(t.symbol)}</span><span class="row__n">${t.rank ? `<span class="row__rk">#${t.rank}</span>` : ''}${esc(t.name)}</span></span>`
+    + `<span class="row__t"><span class="row__s">${esc(t.symbol)}</span><span class="row__n">${Number(t.rank) > 0 ? `<span class="row__rk">#${Number(t.rank)}</span>` : ''}${esc(t.name)}</span></span>`
     + `<span class="row__v"><span class="row__p">$${price(t.price)}</span><span class="row__c ${t.ch24 >= 0 ? 'up' : 'dn'}">${pct(t.ch24)}</span></span></button>`;
 }
 const LISTS = ['trending', 'top', 'new', 'tail', 'gainers'];
@@ -269,13 +272,13 @@ $('#clr').addEventListener('click', () => { store.clearRecent(); side(); });
 $('#watchbtn').addEventListener('click', () => { const on = document.body.classList.toggle('side'); $('#watchbtn').setAttribute('aria-pressed', String(on)); field.relayout(); city.relayout(); });
 
 /* ---------- search: a name, a symbol, a mint or a wallet ---------- */
-let qT = 0, qN = 0, sItems = [];
+let qT = 0, qN = 0, sItems = [], sFor = '';
 const sres = $('#sres'), q = $('#q');
 q.addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(runSearch, 260); });
 q.addEventListener('focus', () => { if (q.value.trim().length >= 2) runSearch(); });
 q.addEventListener('keydown', e => {
   if (e.key === 'Escape') { q.blur(); sres.hidden = true; }
-  if (e.key === 'Enter') { const first = sres.querySelector('[data-pick]'); if (first) first.click(); else runSearch(); }
+  if (e.key === 'Enter') { e.preventDefault(); enterSearch(); }
   if (e.key === 'ArrowDown') { const f = sres.querySelector('button'); if (f) { e.preventDefault(); f.focus(); } }
 });
 sres.addEventListener('keydown', e => {
@@ -285,9 +288,19 @@ sres.addEventListener('keydown', e => {
   if (e.key === 'Escape') { sres.hidden = true; q.focus(); }
 });
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#search')) sres.hidden = true; });
+/* Enter: the first result for what is typed now, never a list still showing
+   an earlier search; a pasted address opens its token, else its wallet. */
+async function enterSearch() {
+  clearTimeout(qT);
+  const s = q.value.trim();
+  if (s.length < 2) return;
+  if (sFor !== s) { await runSearch(); if (q.value.trim() !== s || sFor !== s) return; }
+  (sres.querySelector('[data-pick]') || sres.querySelector('[data-wallet]'))?.click();
+}
 async function runSearch() {
+  clearTimeout(qT);
   const s = q.value.trim(), n = ++qN;
-  if (s.length < 2) { sres.hidden = true; return; }
+  if (s.length < 2) { sres.hidden = true; sFor = ''; return; }
   sres.hidden = false; sres.innerHTML = '<div class="skel"></div><div class="skel"></div>';
   try {
     const d = await API.search(s);
@@ -296,15 +309,19 @@ async function runSearch() {
     let h = sItems.map((t, k) => rowHTML(t).replace('class="row"', `class="row" data-pick="${k}"`)).join('');
     if (B58.test(s)) h += `<button class="row" data-wallet="${esc(s)}"><span class="logo" aria-hidden="true">◎</span><span class="row__t"><span class="row__s">Scan this wallet</span><span class="row__n mono">${esc(short(s))}</span></span><span class="row__v"><span class="lbl">Wallet</span></span></button>`;
     sres.innerHTML = h || `<p class="empty">No Solana token matches “${esc(s)}”. Try a symbol, a name, or paste a mint or wallet address.</p>`;
+    sFor = s;
   } catch (e) {
     if (n !== qN) return;
+    sFor = s;
     sres.innerHTML = (B58.test(s) ? `<button class="row" data-wallet="${esc(s)}"><span class="logo" aria-hidden="true">◎</span><span class="row__t"><span class="row__s">Scan this wallet</span><span class="row__n mono">${esc(short(s))}</span></span><span></span></button>` : '') + `<p class="empty">${esc(e.message)}</p>`;
   }
 }
 sres.addEventListener('click', e => {
-  const w = e.target.closest('[data-wallet]');
+  const w = e.target.closest('[data-wallet]'), b = e.target.closest('[data-pick]');
+  if (!w && !b) return;
+  // a pick ends the search: no late result or pending keystroke opens the list again
+  clearTimeout(qT); qN += 1;
   if (w) { sres.hidden = true; q.value = ''; openWallet(w.dataset.wallet, null); return; }
-  const b = e.target.closest('[data-pick]'); if (!b) return;
   const t = sItems[+b.dataset.pick]; sres.hidden = true; q.blur(); if (t) openToken(t);
 });
 
@@ -340,7 +357,7 @@ async function peek(t, at, candle) {
     set('holders', s.holders != null ? Math.round(s.holders).toLocaleString('en-US') : '–');
     if (d.created) set('age', age(d.created));
     A.peek = { ...t, ...d, logo: t.logo || d.logo };
-  }).catch(() => ['gt', 'top10', 'mint', 'freeze', 'holders'].forEach(k => { const el = pk.querySelector(`[data-f="${k}"]`); if (el) el.textContent = '–'; }));
+  }).catch(() => { if (A.peek?.mint === mint) ['gt', 'top10', 'mint', 'freeze', 'holders'].forEach(k => { const el = pk.querySelector(`[data-f="${k}"]`); if (el) el.textContent = '–'; }); });
   // the chart in miniature: the same candles Open chart opens with
   const mc = pk.querySelector('.pk__mini');
   const tl = pk.querySelector('[data-f="ta"]');
@@ -521,7 +538,7 @@ function countTrades() {
 function trail() {
   const t = A.tok;
   if (!t) { $('#trail').innerHTML = `<span class="logo" aria-hidden="true">◎</span><div class="trail__t"><div class="trail__s">Wallet</div><div class="crumbs" id="crumbs"></div></div>`; crumbs(); return; }
-  $('#trail').innerHTML = `${logoHTML(t)}<div class="trail__t"><div class="trail__s">${esc(t.symbol)} <span class="trail__n">${esc(t.name)}</span></div><div class="crumbs" id="crumbs"></div></div>`;
+  $('#trail').innerHTML = `${logoHTML(t)}<div class="trail__t"><div class="trail__s"><span class="trail__sym">${esc(t.symbol)}</span> <span class="trail__n">${esc(t.name)}</span></div><div class="crumbs" id="crumbs"></div></div>`;
   crumbs();
 }
 function crumbs() {
@@ -549,9 +566,13 @@ function tape(t) {
     + cell(usd(t.mcap), 'Market cap') + cell(usd(t.liq), 'Liquidity') + cell(usd(t.vol24), 'Volume 24h') + cell(age(t.created), 'Age');
 }
 
+let winFrom = null;
 function showWin() {
   closePeek(); sres.hidden = true;
+  const opening = win.hidden;
   win.hidden = false; if (!A.diving) document.body.classList.add('win-open');
+  // a keyboard or screen reader lands in the window it opened, not behind it
+  if (opening) { winFrom = document.activeElement; win.focus({ preventScroll: true }); }
 }
 async function tintFor(t) {
   const want = t?.mint;
@@ -576,22 +597,24 @@ async function openToken(t, want = null) {
   if (!want) placeAt();  // a link to a candle marks its step once the candle is open
   document.title = `${t.symbol || 'Token'} · ZUUM`;
   tintFor(A.tok);
-  API.token(t.mint).then(d => { if (n !== A.load || !d) return; const got = Object.fromEntries(Object.entries(d).filter(([, v]) => v != null)); A.tok = { ...A.tok, ...got, mint: A.tok.mint, logo: A.tok.logo || d.logo }; trail(); tape(A.tok); store.seen(A.tok); side(); relabel(); if (!t.logo && d.logo) tintFor(A.tok); }).catch(() => { if (n === A.load) store.seen(A.tok), side(); });
+  API.token(t.mint).then(d => { if (n !== A.load || !d) return; const got = Object.fromEntries(Object.entries(d).filter(([, v]) => v != null)); A.tok = { ...A.tok, ...got, mint: A.tok.mint, logo: A.tok.logo || d.logo }; trail(); tape(A.tok); store.seen(A.tok); side(); relabel(); if (A.view !== 'wallet') document.title = `${A.tok.symbol || 'Token'} · ZUUM`; if (!t.logo && d.logo) tintFor(A.tok); }).catch(() => { if (n === A.load) store.seen(A.tok), side(); });
   try {
-    const [o, tr] = await Promise.all([API.ohlcv(t.mint, A.tf), API.trades(t.mint).catch(e => ({ error: e.message, trades: [] }))]);
+    let tf = A.tf, [o, tr] = await Promise.all([API.ohlcv(t.mint, tf), API.trades(t.mint).catch(e => ({ error: e.message, trades: [] }))]);
+    // the timeframe changed while this read was out: draw the one on the chips, never the one asked for
+    while (n === A.load && tf !== A.tf) { tf = A.tf; o = await API.ohlcv(t.mint, tf); }
     if (n !== A.load) return;
     A.candles = o.candles || []; A.tr = tr;
     if (!A.candles.length) { unwait(k); chartState('No candles yet', 'CoinGecko has no price history for this token yet. A token this new shows up within minutes.'); return; }
     countTrades();
     cstate.hidden = true; hint.hidden = false; ready(k);
-    chart.set(A.candles, TF[A.tf], A.tf); followRings(); setHint(); taRead();
+    chart.set(A.candles, TF[tf], tf); followRings(); setHint(); taRead();
     if (tr.error) toast('Trades did not load: the chart works, its candles cannot open yet.');
     const top = API.top(t.mint).then(tp => { if (n === A.load) { A.top = tp || {}; A.memo.clear(); } }).catch(() => {});
     if (want?.at != null) {
       // a shared link: straight into its candle, once the labels are in
       const i = A.candles.findIndex(c => c[0] === want.at);
       if (i < 0) { toast('That candle is not on this chart any more.'); here(null); placeAt(true); }
-      else { await top; if (n === A.load) { chart.anchorAt(i); await openCandle(i, null); } }
+      else { await top; if (n === A.load) { chart.anchorAt(i); setHint(); await openCandle(i, null); } }
     }
   } catch (e) {
     if (n === A.load) { unwait(k); chartState('The chart did not load', e.message, () => openToken(A.tok, want)); }
@@ -630,7 +653,8 @@ async function readHorizons(t) {
   const get = tf => (A.tok?.mint === t.mint && tf === A.tf && A.candles.length ? Promise.resolve(A.candles) : API.ohlcv(t.mint, tf).then(d => d.candles || []).catch(() => null));
   const need = async tfs => { for (const tf of tfs) { const c = await get(tf); if (c) series[tf] = c; if (c && c.length >= MIN_BARS) return; } };
   await Promise.all([need(HORIZON.short.tfs), need(HORIZON.long.tfs)]);
-  return horizons(series, flowOf(t));
+  // the token as it is now: its buyers and sellers may have arrived while the candles were read
+  return horizons(series, flowOf(A.tok?.mint === t.mint ? A.tok : t));
 }
 const hzNow = () => (store.taHz === 'long' ? 'long' : 'short');
 /* the zones of the horizon picked, as the chart draws them */
@@ -649,7 +673,8 @@ async function taRead() {
   if (!A.ta) {
     if (on) taCard(box, null);
     const r = await readHorizons(tok);
-    if (n !== A.load || A.tok !== tok) return;
+    // the token's details may have arrived meanwhile (a new A.tok object): same token, same read
+    if (n !== A.load || A.tok?.mint !== tok.mint) return;
     A.ta = r;
   }
   if (on) taCard(box, A.ta);
@@ -789,6 +814,10 @@ function closeWin() {
   A.load++; turn++; WL.hide(); A.tok = null; A.view = 'home'; cinema.on = false; win.hidden = true; city.reset(); document.body.classList.remove('win-open');
   endDive(); win.classList.remove('win--dive'); document.body.classList.remove('diving');
   water.tint(null); document.title = 'ZUUM by DigitalDon';
+  if (win.contains(document.activeElement) || document.activeElement === document.body) {
+    if (winFrom?.isConnected && winFrom !== document.body) winFrom.focus({ preventScroll: true }); else document.activeElement?.blur?.();
+  }
+  winFrom = null;
   placeAt();
 }
 function tbar(on) { for (const s of ['#tfs', '#zi', '#zo', '#wstar', '#pop', '#tabtn']) $(s).hidden = !on || !A.tok; }
@@ -840,11 +869,14 @@ function walletBack() {
 
 /* ---------- share a candle ---------- */
 const sh = $('#share');
-let shUrl = null, shBlob = null;
+let shUrl = null, shBlob = null, shN = 0, shFrom = null;
 async function openShare() {
   const i = cinema.i, res = resOf(i); if (!res || !A.tok) return;
   const link = location.origin + candleUrl(i), sym = A.tok.symbol || short(A.tok.mint);
-  closeShare();
+  const from = sh.hidden ? document.activeElement : shFrom;
+  closeShare(false);
+  // each card has its number: a picture drawn for a closed or older card is dropped
+  const n = ++shN; shFrom = from;
   sh.hidden = false; sh.setAttribute('aria-busy', 'true');
   sh.innerHTML = `<div class="sh__card"><div class="sh__h"><b>Share this candle</b><button class="chip chip--x" data-s="x" aria-label="Close">✕</button></div>`
     + `<div class="sh__pic"></div>`
@@ -852,8 +884,16 @@ async function openShare() {
     + `<div class="sh__b"><button class="btn" data-s="dl">Download image</button><button class="btn btn--ghost" data-s="link">Copy link</button><button class="btn btn--ghost" data-s="native" hidden>Share…</button></div>`
     + `<p class="note">The picture is made in your browser. Nothing is uploaded.</p></div>`;
   makeLoader(sh.querySelector('.sh__pic'), { size: 'xs', veil: false }).show('Drawing the card');
-  const blob = await shareCard({ scene: cinema.snapshot(), res, sym, name: A.tok.name, tf: A.tf, url: link, demo: A.demo });
-  if (sh.hidden || !blob) return;
+  let blob = null;
+  try { blob = await shareCard({ scene: cinema.snapshot(), res, sym, name: A.tok.name, tf: A.tf, url: link, demo: A.demo }); } catch { /* shown below */ }
+  if (n !== shN || sh.hidden) return;
+  if (!blob) {
+    const p = document.createElement('p'); p.className = 'note sh__err'; p.textContent = 'This browser could not draw the picture. The link still opens this candle.';
+    sh.querySelector('.sh__pic').replaceChildren(p); sh.removeAttribute('aria-busy');
+    sh.querySelector('[data-s="dl"]').hidden = true; sh.querySelector('[data-s="link"]').focus();
+    sh.dataset.link = link;
+    return;
+  }
   shBlob = blob; shUrl = URL.createObjectURL(blob);
   const img = new Image(); img.className = 'sh__img'; img.alt = `${sym} ${A.tf} candle: ${res.n} trades. Made by ZUUM from CoinGecko data.`; img.src = shUrl;
   sh.querySelector('.sh__pic').replaceChildren(img); sh.removeAttribute('aria-busy');
@@ -863,10 +903,14 @@ async function openShare() {
   if (navigator.canShare?.({ files: [file] })) sh.querySelector('[data-s="native"]').hidden = false;
   sh.querySelector('[data-s="dl"]').focus();
 }
-function closeShare() {
-  sh.hidden = true; sh.replaceChildren();
+function closeShare(back = true) {
+  const was = !sh.hidden;
+  shN++; sh.hidden = true; sh.replaceChildren();
   if (shUrl) URL.revokeObjectURL(shUrl);
   shUrl = null; shBlob = null;
+  // focus goes back to where it was when the card opened
+  if (back && was && shFrom?.isConnected) shFrom.focus({ preventScroll: true });
+  if (back) shFrom = null;
 }
 sh.addEventListener('click', e => {
   if (e.target === sh) { closeShare(); return; }
@@ -885,6 +929,7 @@ document.addEventListener('keydown', e => {
   if (typing) return;
   if (e.key === 'Escape') {
     if (!sh.hidden) closeShare();
+    else if (!$('#csrcp').hidden) { $('#csrcp').hidden = true; $('#csrc').setAttribute('aria-expanded', 'false'); $('#csrc').focus(); }
     else if (!pk.hidden) closePeek();
     else if (A.view === 'wallet') walletBack();
     else if (A.view === 'candle') cinema.close();
@@ -913,6 +958,11 @@ function route() {
    a step puts its place back as it was left: a candle reopens, a wallet
    opened from a candle closes back onto it. A reload starts a new route. */
 const way = createRoute();
+/* Each entry this page writes carries this load's id: an entry from before a
+   reload, or the one the visitor landed on, is not one of this route's steps. */
+const LOAD = Math.random().toString(36).slice(2);
+const zNow = () => (history.state?.load === LOAD ? history.state.z : null);
+const st = z => ({ z, load: LOAD });
 const stamp = (at, tf) => new Date(at).toLocaleString([], tf === '1d' ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 function placeNow() {
   // home keeps the query it was opened with (a campaign tag, ?e2e)
@@ -929,13 +979,15 @@ function placeNow() {
 /* Note the place on screen. A place reached by back or forward is already in
    the history; the way you came is walked back rather than added again. */
 function placeAt(replace = false) {
-  const p = placeNow(), url = location.pathname + location.search, z = history.state?.z;
+  const p = placeNow(), url = location.pathname + location.search, z = zNow();
   if (url === p.url && way.here && way.here.z === z) way.replace(p);
-  else if (url === p.url) history.replaceState({ z: way.push(p).z }, '', p.url);
-  else if (replace) history.replaceState({ z: way.replace(p).z }, '', p.url);
+  // the entry already at this address, or the one the visitor landed on (with a ?utm_ tag or a
+  // trailing slash): it becomes this place, so Back still leaves ZUUM rather than reopening it
+  else if (url === p.url || z == null) history.replaceState(st(way.push(p).z), '', p.url);
+  else if (replace) history.replaceState(st(way.replace(p).z), '', p.url);
   else if (way.prev()?.url === p.url) { history.back(); return; }
   else if (way.next()?.url === p.url) { history.forward(); return; }
-  else history.pushState({ z: way.push(p).z }, '', p.url);
+  else history.pushState(st(way.push(p).z), '', p.url);
   pill();
 }
 /* a name or logo that arrived after its step was written */
@@ -962,8 +1014,8 @@ function restore(s) {
   if (A.view === 'wallet') forceChart();
   if (A.view === 'chart') { chart.anchorAt(i); openCandle(i, null); }
 }
-addEventListener('popstate', e => {
-  const z = e.state?.z, s = z != null ? way.moveTo(z) : null;
+addEventListener('popstate', () => {
+  const z = zNow(), s = z != null ? way.moveTo(z) : null;
   if (s) restore(s); else { way.restart(); route(); }
   pill();
 });
@@ -1011,9 +1063,11 @@ function loop(ms) {
   requestAnimationFrame(loop);
 }
 
-side();
+// what the visitor saved draws first; a broken entry in it never stops the page
+try { side(); } catch { /* the lists draw empty */ }
 setHome(A.home);
 loadCity(); setInterval(() => { if (win.hidden && A.home === 'city' && !document.hidden) loadCity(); }, 10 * 60_000);
-loadList(LISTS.includes(store.list) ? store.list : 'trending').then(() => route());
+loadList(LISTS.includes(store.list) ? store.list : 'trending');
+route();   // a shared link opens at once; it does not wait for the home list
 requestAnimationFrame(loop);
 if (/[?&]e2e\b/.test(location.search)) window.ZUUM_TEST = { A, chart, cinema, field, city, way };

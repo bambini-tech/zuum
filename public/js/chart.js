@@ -19,7 +19,7 @@ export function makeChart(cv, opt) {
     const i0 = Math.max(0, Math.floor(start)), i1 = Math.min(n - 1, Math.ceil(S.end)), vis = c.slice(i0, i1 + 1);
     if (!vis.length) return;
     let lo = Math.min(...vis.map(d => d[3])), hi = Math.max(...vis.map(d => d[2]));
-    const pad = (hi - lo) * 0.08 || hi * 0.01; lo -= pad; hi += pad;
+    const pad = (hi - lo) * 0.08 || hi * 0.01; lo = Math.max(0, lo - pad); hi += pad;   // a price is never below zero, nor its axis
     const y = p => PT + ((hi - p) / (hi - lo)) * yh, x = i => ((i + 0.5 - start) / S.cnt) * pw, cw = pw / S.cnt, bw = Math.max(1.5, Math.min(cw * 0.64, 96));
 
     // grid and price axis

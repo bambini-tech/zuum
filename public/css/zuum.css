@@ -211,7 +211,8 @@ body.home-field #scv, body.home-field #scap, body.home-field .hbar__src, body.ho
 .lg--bt { width: 12px; height: 5px; background: var(--up); clip-path: polygon(0 0, 100% 0, 80% 100%, 20% 100%); }
 .lg--sn { width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(10, 10, 10, .2), 0 0 8px 2px #fff; }
 .hbar {
-  position: absolute; z-index: 3; left: calc(var(--gut) + var(--lw) + 18px); right: calc(var(--gut) + var(--rw) + 18px); bottom: calc(var(--foot) + 30px);
+  /* it stands on the city's legend, however many lines the legend wraps to (--caph, set by city.js) */
+  position: absolute; z-index: 3; left: calc(var(--gut) + var(--lw) + 18px); right: calc(var(--gut) + var(--rw) + 18px); bottom: calc(var(--foot) + 10px + var(--caph, 22px));
   display: flex; justify-content: center; align-items: center;
 }
 /* the home view switch sits in the field's top right corner, out of the city's way */
@@ -225,7 +226,7 @@ body.home-field #scv, body.home-field #scap, body.home-field .hbar__src, body.ho
 .hbar__src span { overflow: hidden; text-overflow: ellipsis; }
 .hbar__src i { font-style: normal; color: var(--ink-3); }
 .hbar__src:hover, .hbar__src[aria-expanded="true"] { background: #fff; color: var(--ink); }
-.csrcp { position: absolute; z-index: 6; left: 50%; bottom: calc(var(--foot) + 70px); max-height: calc(100vh - var(--band) - var(--foot) - 90px); overflow: auto; transform: translateX(-50%); width: min(560px, calc(100vw - 2 * var(--gut))); padding: 16px 18px; border-radius: 20px; background: var(--pane-solid); box-shadow: var(--shadow-lift); animation: pop .2s ease-out; }
+.csrcp { position: absolute; z-index: 6; left: 50%; bottom: calc(var(--foot) + 50px + var(--caph, 22px)); max-height: calc(100vh - var(--band) - var(--foot) - 90px); overflow: auto; transform: translateX(-50%); width: min(560px, calc(100vw - 2 * var(--gut))); padding: 16px 18px; border-radius: 20px; background: var(--pane-solid); box-shadow: var(--shadow-lift); animation: pop .2s ease-out; }
 .csrcp__h { margin: 0; font-size: 14px; font-weight: 650; }
 .csrcp__s { margin: 4px 0 12px; font-size: 12px; color: var(--ink-2); }
 .csrcp__l { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; counter-reset: s; }
@@ -263,7 +264,7 @@ body.win-open .fwhole { display: none; }
 .intro__steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 12px 0 0; padding: 0; list-style: none; font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .intro__steps li { display: flex; align-items: center; gap: 7px; }
 .intro__steps b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 600; letter-spacing: 0; }
-.tip { position: absolute; z-index: 5; width: 252px; padding: 12px 14px; border-radius: 16px; pointer-events: none; background: var(--pane-solid); font-size: 12.5px; }
+.tip { position: absolute; z-index: 5; width: 252px; padding: 12px 14px; border-radius: 16px; pointer-events: none; background: var(--pane-solid); font-size: 12.5px; overflow-wrap: anywhere; }
 .tip b { font-size: 14px; }
 .tip p { margin: 6px 0 0; color: var(--ink-2); }
 .tip .pr { font: 12px var(--mono); margin-top: 2px; }
@@ -425,7 +426,7 @@ button.ta__head { cursor: pointer; }
 /* ---------- the token card (peek) ---------- */
 .peek { position: fixed; z-index: 25; width: 340px; padding: 16px; border-radius: 22px; background: var(--pane-solid); animation: pop .22s cubic-bezier(.2, .8, .2, 1); }
 .pk__h { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
-.pk__s { font-size: 18px; font-weight: 650; letter-spacing: .01em; }
+.pk__s { font-size: 18px; font-weight: 650; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pk__n { display: block; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pk__p { margin-top: 12px; display: flex; align-items: baseline; gap: 10px; font-family: var(--mono); }
 .pk__p b { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
@@ -447,6 +448,8 @@ button.ta__head { cursor: pointer; }
 @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
 
 /* ---------- the window ---------- */
+/* the window takes focus when it opens; its controls show the ring */
+.win:focus { outline: none; }
 .win {
   position: fixed; z-index: 20; top: calc(var(--band) + 12px); left: var(--gut); right: var(--gut); bottom: var(--foot);
   border-radius: 24px; display: flex; flex-direction: column; overflow: hidden;
@@ -472,8 +475,10 @@ body.dive-hold .win { opacity: 0; pointer-events: none; animation: none; }
 .trail { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .trail .logo { width: 34px; height: 34px; }
 .trail__t { min-width: 0; }
-.trail__s { display: flex; align-items: baseline; gap: 8px; font-size: 16px; font-weight: 650; white-space: nowrap; }
-.trail__n { font-size: 12px; font-weight: 400; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
+.trail__s { display: flex; align-items: baseline; gap: 8px; font-size: 16px; font-weight: 650; white-space: nowrap; overflow: hidden; }
+/* a symbol is whatever its launcher typed: it keeps its line and ends in an ellipsis */
+.trail__sym { flex: 0 1 auto; min-width: 3ch; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+.trail__n { min-width: 0; font-size: 12px; font-weight: 400; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
 .crumbs { display: flex; gap: 6px; align-items: center; margin-top: 3px; font: 500 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
 .crumbs button { border: 0; background: none; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--ink-2); }
 .crumbs button:hover { color: var(--ink); text-decoration: underline; }
@@ -691,6 +696,7 @@ body.win-open .cload { display: none; }
 .sh__card { width: min(640px, 100%); min-width: 0; padding: 16px; border-radius: 24px; background: var(--pane-solid); box-shadow: 0 0 0 1px var(--glass-rim), 0 30px 60px -30px rgba(10, 10, 10, .45); animation: pop .22s cubic-bezier(.2, .8, .2, 1); }
 .sh__h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 14px; }
 .sh__pic { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: rgba(255, 255, 255, .6); box-shadow: 0 0 0 1px var(--hair); }
+.sh__err { max-width: 34ch; padding: 0 18px; text-align: center; }
 .sh__img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .sh__url { margin: 10px 2px 12px; font: 500 11.5px var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sh__b { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -698,6 +704,14 @@ body.win-open .cload { display: none; }
 .sh__card .note { margin-top: 10px; }
 @keyframes fade { from { opacity: 0; } }
 
+/* narrower desktops: the home's top line belongs to the view switch */
+@media (max-width: 1279px) {
+  .intro__eye { visibility: hidden; }
+}
+/* the narrower list pane: its five chips close up to stay on one line */
+@media (min-width: 721px) and (max-width: 1120px) {
+  .chips .chip { padding: 0 4px; letter-spacing: .06em; }
+}
 @media (max-width: 1120px) {
   :root { --lw: 280px; --rw: 240px; }
   .ws__tiles { grid-template-columns: 1fr; }

@@ -327,7 +327,7 @@ export function makeField(cv, opt) {
       // the chart in miniature, once the pointer rests on the bubble a moment
       clearTimeout(miniT);
       const mc = tip.querySelector('.tip__mini');
-      if (mc) miniT = setTimeout(() => { if (F.hover === n) opt.mini(t, mc); }, 140);
+      if (mc) miniT = setTimeout(() => { if (F.hover === n) opt.mini(t, mc); }, 250);
       if (!REDUCED) F.rips.push({ x: n.x, y: n.y, r0: n._r, span: 46, t0: performance.now() / 1000, d: 1.6 });
       F.last = n;
     }

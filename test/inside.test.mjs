@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inside, finding, group, coverageOf, labelsFor, candlesOf, pressure, short, usd, candleAt, perCandle } from '../public/lib/inside.js';
+import { inside, finding, group, coverageOf, labelsFor, candlesOf, pressure, short, usd, price, candleAt, perCandle } from '../public/lib/inside.js';
 
 const H = 3_600_000, T0 = 1_700_000_000_000;
 const tr = (k, wallet, buy, amount, dt = k * 1000) => ({ id: 'x' + k, t: T0 + dt, buy, usd: amount, price: 1, wallet, tx: 'tx' + k });
@@ -75,6 +75,34 @@ test('pressure, short, usd', () => {
   assert.equal(usd(2.5e6), '$2.50M');
   assert.equal(usd(-50), '-$50');
   assert.equal(usd(null), '–');
+});
+
+test('usd: rounding that carries moves up a unit, and nothing reads as minus zero', () => {
+  assert.equal(usd(999999), '$1.00M');
+  assert.equal(usd(9999), '$10.0K');
+  assert.equal(usd(999.6), '$1.00K');
+  assert.equal(usd(12345), '$12.3K');
+  assert.equal(usd(1.23e12), '$1.23T');
+  assert.equal(usd(0.5), '$0.50');
+  assert.equal(usd(-0.004), '$0.00');
+  assert.equal(usd(-1500), '-$1.50K');
+  assert.equal(usd(NaN), '–');
+});
+
+test('price: enough digits for a tiny token, a carry rounds up, a minus keeps its digits', () => {
+  assert.equal(price(6.82), '6.820');
+  assert.equal(price(0.4182), '0.4182');
+  assert.equal(price(0.001282), '0.001282');
+  assert.equal(price(0.0006093), '0.0006093');
+  assert.equal(price(0.00001234), '0.0₄1234');
+  assert.equal(price(0.0000999996), '0.0001000');
+  assert.equal(price(-0.00002), '-0.0₄2');
+  assert.equal(price(1e-12), '0.0₁₁1');
+  assert.equal(price(5e-324), '0');
+  assert.equal(price(0), '0');
+  assert.equal(price(12345.6), '12,346');
+  assert.equal(price(null), '–');
+  assert.equal(price(Infinity), '–');
 });
 
 test('candleAt and perCandle: by time, across gaps CoinGecko leaves out', () => {
