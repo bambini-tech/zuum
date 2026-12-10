@@ -3,6 +3,13 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.16.4] - 2026-12-10
+
+### Fixed
+- A malformed web address can no longer stop ZUUM. It gets "Not found",
+  and the site keeps serving everyone else. Whatever a single request runs
+  into now ends that request only.
+
 ## [0.16.3] - 2026-12-09
 
 ### Fixed
