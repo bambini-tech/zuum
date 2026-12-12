@@ -3,6 +3,15 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.18.1] - 2026-12-12
+
+### Fixed
+- A wallet's history reaches further back: ZUUM now asks for its trades of
+  the last 90 days, where it got only about the last week before. The
+  third filter is called "All", and the line under the list says how far
+  back the trades go ("since Sep 13", or "back to Dec 5" when a busy
+  wallet has more than 900 trades), so it never claims more than it read.
+
 ## [0.18.0] - 2026-12-12
 
 ### Added

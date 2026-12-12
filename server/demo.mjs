@@ -228,7 +228,7 @@ export const demo = {
   async wallet(a) { return walletOf(a); },
   async history(a, mint) {
     const trades = tradesOf(need(mint)).filter(x => x.wallet === a).sort((x, y) => y.t - x.t);
-    return { wallet: a, mint, trades, complete: true, pages: 1 };
+    return { wallet: a, mint, trades, complete: true, pages: 1, since: Date.now() - 25 * HOUR };
   },
   cityProgress() { return { building: false }; },
   /* the same build as live, from the demo's own reads, kept for the hour */

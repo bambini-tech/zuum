@@ -5,7 +5,9 @@ import { buildCity } from './city.mjs';
 import { asShared } from './spend.mjs';
 import { fieldFromPools, logosFromMulti, solanaMints, topFromMarkets, chainFacts, tokenSummary, candles, tradesFrom, walletTradesIn, mergeTrades, topLists, walletSummary, B58 } from './parse.mjs';
 
-const MIN = 60_000;
+const MIN = 60_000, DAY = 1440 * MIN;
+/* a wallet's trades in a token: how far back ZUUM asks, and CoinGecko's own window when no range is given */
+const HISTORY_DAYS = 90, DEFAULT_WINDOW = 7 * DAY;
 const TF = { '1m': ['minute', 1, 0.5 * MIN], '5m': ['minute', 5, 1 * MIN], '15m': ['minute', 15, 2 * MIN], '1h': ['hour', 1, 1 * MIN], '4h': ['hour', 4, 5 * MIN], '1d': ['day', 1, 15 * MIN] };
 export const TFS = Object.keys(TF);
 export const TFMS = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1h': 60 * MIN, '4h': 240 * MIN, '1d': 1440 * MIN };
@@ -275,23 +277,29 @@ export function makeLive({ get, cache, config, recorder, state = null, log = () 
        trades by wallet with its token filter: the wallet's history beside an
        opened candle, and the candles a followed wallet traded on a chart.
        Pages of 300, up to three (900 trades); most wallets need one. A read
-       cut short keeps what it got and is read again soon. */
+       cut short keeps what it got and is read again soon.
+       Asked without a range, CoinGecko answers about the last 7 days (seen
+       live 2026-12-12), so the read asks from HISTORY_DAYS back. Should the
+       range be refused, it reads the default window instead. `since` says
+       how far back the answer reaches, so the page never claims more. */
     async history(addr, mint) {
       return cached(`hist:${addr}:${mint}`, v => (v.partial ? 30_000 : 2 * MIN), async () => {
-        const path = `/onchain/networks/solana/wallets/${addr}/trades`, seen = new Set();
-        let trades = [], cursor = null, pages = 0, partial = false;
-        do {
+        const path = `/onchain/networks/solana/wallets/${addr}/trades`, seen = new Set(), now = Date.now();
+        let trades = [], cursor = null, pages = 0, partial = false, from = Math.floor((now - HISTORY_DAYS * DAY) / MIN) * MIN;
+        while (pages < 3) {
           let j;
-          try { j = await get(path, { token: mint, per_page: 300, cursor }); } catch (e) {
+          try { j = await get(path, { token: mint, per_page: 300, ...(from ? { from: iso(from) } : {}), cursor }); } catch (e) {
+            if (!pages && from && (e?.status === 400 || e?.status === 422)) { from = null; continue; }   // the range refused: the default window
             if (!pages || isLimit(e)) throw e;
             partial = true; break;
           }
           for (const x of walletTradesIn(j, mint, addr)) if (!seen.has(x.id)) { seen.add(x.id); trades.push(x); }
           cursor = typeof j?.meta?.next_cursor === 'string' && j.meta.next_cursor ? j.meta.next_cursor : null;
           pages++;
-        } while (cursor && pages < 3);
+          if (!cursor) break;
+        }
         trades.sort((x, y) => y.t - x.t);
-        return { wallet: addr, mint, trades, complete: !cursor && !partial, pages, ...(partial ? { partial: true } : {}) };
+        return { wallet: addr, mint, trades, complete: !cursor && !partial, pages, since: from || now - DEFAULT_WINDOW, ...(partial ? { partial: true } : {}) };
       });
     },
 
