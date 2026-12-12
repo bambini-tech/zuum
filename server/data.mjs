@@ -7,7 +7,7 @@ import { fieldFromPools, logosFromMulti, solanaMints, topFromMarkets, chainFacts
 
 const MIN = 60_000, DAY = 1440 * MIN;
 /* a wallet's trades in a token: how far back ZUUM asks, and CoinGecko's own window when no range is given */
-const HISTORY_DAYS = 90, DEFAULT_WINDOW = 7 * DAY;
+const HISTORY_DAYS = [90, 30], DEFAULT_WINDOW = 7 * DAY;
 const TF = { '1m': ['minute', 1, 0.5 * MIN], '5m': ['minute', 5, 1 * MIN], '15m': ['minute', 15, 2 * MIN], '1h': ['hour', 1, 1 * MIN], '4h': ['hour', 4, 5 * MIN], '1d': ['day', 1, 15 * MIN] };
 export const TFS = Object.keys(TF);
 export const TFMS = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1h': 60 * MIN, '4h': 240 * MIN, '1d': 1440 * MIN };
@@ -279,17 +279,19 @@ export function makeLive({ get, cache, config, recorder, state = null, log = () 
        Pages of 300, up to three (900 trades); most wallets need one. A read
        cut short keeps what it got and is read again soon.
        Asked without a range, CoinGecko answers about the last 7 days (seen
-       live 2026-12-12), so the read asks from HISTORY_DAYS back. Should the
-       range be refused, it reads the default window instead. `since` says
-       how far back the answer reaches, so the page never claims more. */
+       live 2026-12-12), so the read asks for a range: `from` and `to`, which
+       CoinGecko takes only together. HISTORY_DAYS back first; a refused range
+       steps down (30 days), then to the default window. `since` says how far
+       back the answer reaches, so the page never claims more. */
     async history(addr, mint) {
       return cached(`hist:${addr}:${mint}`, v => (v.partial ? 30_000 : 2 * MIN), async () => {
         const path = `/onchain/networks/solana/wallets/${addr}/trades`, seen = new Set(), now = Date.now();
-        let trades = [], cursor = null, pages = 0, partial = false, from = Math.floor((now - HISTORY_DAYS * DAY) / MIN) * MIN;
+        const to = Math.floor(now / MIN) * MIN, ranges = [...HISTORY_DAYS.map(d => to - d * DAY), null];
+        let trades = [], cursor = null, pages = 0, partial = false, from = ranges.shift();
         while (pages < 3) {
           let j;
-          try { j = await get(path, { token: mint, per_page: 300, ...(from ? { from: iso(from) } : {}), cursor }); } catch (e) {
-            if (!pages && from && (e?.status === 400 || e?.status === 422)) { from = null; continue; }   // the range refused: the default window
+          try { j = await get(path, { token: mint, per_page: 300, ...(from ? { from: iso(from), to: iso(to + MIN) } : {}), cursor }); } catch (e) {
+            if (!pages && from && (e?.status === 400 || e?.status === 422)) { from = ranges.shift(); continue; }   // the range refused: a shorter one, then the default window
             if (!pages || isLimit(e)) throw e;
             partial = true; break;
           }
