@@ -215,7 +215,7 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
       case 'logo':
         if (arg) break;
         return await logo(req, res, String(url.searchParams.get('u') || ''));
-      case 'token': case 'ohlcv': case 'trades': case 'candle': case 'top': case 'wallet':
+      case 'token': case 'ohlcv': case 'trades': case 'candle': case 'top': case 'wallet': case 'history':
         if (!arg || !B58.test(arg)) return json(res, 400, { error: 'not a Solana address' });
         return addressed(res, url, name, arg, who);
     }
@@ -231,6 +231,12 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
         return json(res, 200, await api.ohlcv(arg, tf), 30);
       }
       case 'trades': return json(res, 200, await api.trades(arg), 20);
+      case 'history': {
+        // one wallet's trades in one token: /api/history/{wallet}?mint={token}
+        const mint = String(url.searchParams.get('mint') || '');
+        if (!B58.test(mint)) return json(res, 400, { error: 'not a Solana token address' });
+        return json(res, 200, await api.history(arg, mint), 20);
+      }
       case 'candle': {
         // one candle read in full: its timeframe, and its open time on that timeframe's grid
         const tf = url.searchParams.get('tf') || '', t = Number(url.searchParams.get('t'));

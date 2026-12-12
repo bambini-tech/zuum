@@ -30,3 +30,4 @@ export const trades = m => api('/api/trades/' + m, 45_000);
 export const candle = (m, tf, t) => api(`/api/candle/${m}?tf=${tf}&t=${t}`, 300_000);
 export const top = m => api('/api/top/' + m, 600_000);
 export const wallet = a => api('/api/wallet/' + a, 240_000);
+export const history = (a, m) => api(`/api/history/${a}?mint=${m}`, 120_000);

@@ -3,6 +3,30 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.18.0] - 2026-12-12
+
+### Added
+- A wallet's trail beside the candle: pick a wallet and its history opens
+  on the left, its card on the right. Every buy and sell it made in the
+  token, in this candle, on the whole chart or all time, with time, size
+  and price, its trades dotted on a strip of the chart, its totals and
+  average prices, and one line that says what it did ("first sell 6.7 h
+  after the first buy"). Click a trade to open the candle it happened in,
+  the wallet still selected.
+- A wallet that bought and sold inside the same candle is joined across
+  it: both its pieces are outlined and linked, and its card shows the
+  other side and sold minus bought. Under the finding, "⇄ n wallets bought
+  and sold in this candle" steps through them.
+- Followed wallets light up their candles on every chart: ZUUM reads each
+  followed wallet's own trades in the token (up to 12 wallets), so the rings
+  reach as far back as the chart does. "◎ n followed wallets traded …"
+  opens those candles one by one, newest first, with the wallet selected
+  and its history open.
+
+### Changed
+- "Candles traded on this chart" on a wallet's card counts from the
+  wallet's own trades once its history is read.
+
 ## [0.17.0] - 2026-12-10
 
 ### Added

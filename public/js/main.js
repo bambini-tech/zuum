@@ -15,7 +15,8 @@ import { renderWallet } from './wallet.js';
 import { shareCard } from './share.js';
 import { makeLoader, notice } from './loader.js';
 import { horizons, HORIZON, MIN_BARS } from './ta.js';
-import { inside, candlesOf, perCandle, withCandle } from '../lib/inside.js';
+import { inside, candlesOf, perCandle, withCandle, candleAt } from '../lib/inside.js';
+import { marksOf } from '../lib/history.js';
 import { candlePath, wantedCandle } from '../lib/link.js';
 import { createRoute } from '../lib/route.js';
 
@@ -24,6 +25,7 @@ const A = {
   demo: false, list: 'trending', items: [], view: 'home',
   tok: null, tf: TF[store.tf] ? store.tf : '15m', candles: [], tr: null, top: {}, counts: [], vols: [], memo: new Map(), deep: new Map(), fail: new Map(),
   wallet: null, back: null, peek: null, load: 0, unWallet: null,
+  fh: new Map(), fmarks: new Map(), fcur: -1,   // followed wallets' trades in this token, and the candles they mark
 };
 
 /* ---------- status, footer ---------- */
@@ -476,6 +478,11 @@ const cinema = makeCinema(cview, {
   setStack: s => store.setStack(s),
   trader: a => (A.top.traders || []).find(x => x.a === a),
   reach: a => candlesOf(a, A.candles, TF[A.tf], A.tr?.trades || []).size,
+  // one wallet's trades in this token, for the history beside the candle
+  history: a => API.history(a, A.tok.mint),
+  range: () => (A.candles.length ? [A.candles[0][0], A.candles[A.candles.length - 1][0] + TF[A.tf]] : [0, 0]),
+  tfMs: () => TF[A.tf],
+  candleAt: t => candleAt(A.candles, TF[A.tf], t),
   followed: a => store.followed(a),
   nameOf: a => store.nick(a),
   onNick: a => renick(a),
@@ -500,6 +507,7 @@ function resOf(i) {
 function follow(a, info) {
   const on = store.toggleFollow(a, info), name = store.nick(a) || short(a);
   side(); followRings();
+  if (on) followScan([a]);
   if (!on) { toast(`Stopped following ${name}.`); return on; }
   // a new wallet on the list: offer it a name of its own
   if (!store.nick(a)) {
@@ -525,9 +533,34 @@ function nicked() {
   if (cinema.on) cinema.refollow();
 }
 function followRings() {
-  const set = new Set();
-  if (A.tr) for (const w of store.wallets) for (const i of candlesOf(w.a, A.candles, TF[A.tf], A.tr.trades)) set.add(i);
-  chart.setFollow(set);
+  const marks = new Map(), add = (i, a) => { const l = marks.get(i) || []; if (!l.includes(a)) l.push(a); marks.set(i, l); };
+  if (A.tr) for (const w of store.wallets) for (const i of candlesOf(w.a, A.candles, TF[A.tf], A.tr.trades)) add(i, w.a);
+  for (const [a, trades] of A.fh) if (store.followed(a)) for (const i of marksOf(trades, A.candles, TF[A.tf], candleAt).keys()) add(i, a);
+  A.fmarks = marks;
+  chart.setFollow(new Set(marks.keys()));
+  const who = new Set([...marks.values()].flat()), fw = $('#fwhere');
+  fw.hidden = !who.size || !A.candles.length;
+  if (who.size) fw.innerHTML = `◎ ${who.size} <span class="cacts__fl">followed wallet${who.size > 1 ? 's' : ''} traded ${esc(A.tok?.symbol || 'this token')}</span><span class="cacts__fs">followed</span>`;
+}
+/* Each followed wallet's own trades in this token (CoinGecko's trades by
+   wallet, filtered by token): its candles light up on the chart even where
+   the newest trades do not reach. At most 12 wallets a chart; the answers
+   are shared through ZUUM's cache. */
+function followScan(only = null) {
+  const mint = A.tok?.mint, n = A.load; if (!mint) return;
+  for (const a of only || store.wallets.slice(0, 12).map(w => w.a)) {
+    API.history(a, mint).then(d => { if (n === A.load && A.tok?.mint === mint) { A.fh.set(a, d.trades || []); followRings(); } }).catch(() => {});
+  }
+}
+/* the next candle a followed wallet traded, newest first: opened with that
+   wallet selected and its history beside it */
+async function nextFollowed() {
+  const idx = [...A.fmarks.keys()].sort((x, y) => y - x); if (!idx.length) return;
+  const k = idx.indexOf(A.fcur), i = idx[(k + 1) % idx.length], a = A.fmarks.get(i)[0];
+  A.fcur = i;
+  chart.anchorAt(i); setHint();
+  await openCandle(i, null);
+  if (A.view === 'candle' && cinema.i === i) cinema.focus(a);
 }
 function countTrades() {
   const tfm = TF[A.tf], tr = A.tr?.trades || [], c = A.candles;
@@ -583,7 +616,7 @@ async function tintFor(t) {
 
 async function openToken(t, want = null) {
   const n = ++A.load;
-  A.tok = { ...t }; A.view = 'chart'; A.back = null; A.wallet = null; A.candles = []; A.tr = null; A.top = {}; A.counts = []; A.memo.clear(); A.deep.clear(); A.fail.clear();
+  A.tok = { ...t }; A.view = 'chart'; A.back = null; A.wallet = null; A.candles = []; A.tr = null; A.top = {}; A.counts = []; A.memo.clear(); A.deep.clear(); A.fail.clear(); A.fh = new Map(); A.fmarks = new Map(); A.fcur = -1;
   if (A.unWallet) { A.unWallet(); A.unWallet = null; }
   showWin(); trail(); tape(A.tok);
   $$('#tfs .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tf === A.tf)));
@@ -607,7 +640,7 @@ async function openToken(t, want = null) {
     if (!A.candles.length) { unwait(k); chartState('No candles yet', 'CoinGecko has no price history for this token yet. A token this new shows up within minutes.'); return; }
     countTrades();
     cstate.hidden = true; hint.hidden = false; ready(k);
-    chart.set(A.candles, TF[tf], tf); followRings(); setHint(); taRead();
+    chart.set(A.candles, TF[tf], tf); followRings(); setHint(); taRead(); followScan();
     if (tr.error) toast('Trades did not load: the chart works, its candles cannot open yet.');
     const top = API.top(t.mint).then(tp => { if (n === A.load) { A.top = tp || {}; A.memo.clear(); } }).catch(() => {});
     if (want?.at != null) {
@@ -748,6 +781,7 @@ $('#zo').addEventListener('click', () => { if (A.view === 'candle') cinema.zoom(
 $('#wstar').addEventListener('click', () => { if (!A.tok) return; const on = store.toggleWatch(A.tok); $('#wstar').setAttribute('aria-pressed', String(on)); side(); toast(on ? `${A.tok.symbol} is on your watchlist.` : `${A.tok.symbol} left your watchlist.`); });
 $('#wclose').addEventListener('click', () => (A.view === 'wallet' && A.back && A.tok ? walletBack() : closeWin()));
 $('#openc').addEventListener('click', () => chart.open());
+$('#fwhere').addEventListener('click', () => { if (A.view === 'chart') nextFollowed(); });
 $('#busiest').addEventListener('click', () => {
   const i = busiest(); if (i < 0) return;
   chart.anchorAt(i); setHint();
