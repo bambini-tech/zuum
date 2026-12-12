@@ -84,7 +84,7 @@ body.tinted .ground::before { opacity: .35; }
 @keyframes gb { to { transform: translate(-12vmax, -6vmax) scale(1.08); } }
 
 /* ---------- glass ---------- */
-.glass, .pane, .win, .peek, .sres, .tip, .toast, .pop {
+.glass, .pane, .win, .peek, .sres, .tip, .toast, .pop, .hist {
   background: var(--pane); background-image: var(--glass-sheen);
   border: 1px solid var(--glass-line);
   box-shadow: inset 0 1px 0 var(--glass-inner), inset 0 -1px 0 var(--glass-rim), 0 0 0 1px var(--glass-rim), var(--shadow-lift);
@@ -500,6 +500,8 @@ body.dive-hold .win { opacity: 0; pointer-events: none; animation: none; }
   background: rgba(255, 255, 255, .78); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px var(--glass-rim);
 }
 .cacts { position: absolute; right: 88px; bottom: 36px; display: flex; gap: 8px; align-items: center; }
+.cacts__fw { white-space: nowrap; }
+.cacts__fs { display: none; }
 .cacts__open { height: 32px; padding: 0 16px; white-space: nowrap; animation: pop .2s cubic-bezier(.2, .8, .2, 1); }
 .wstate { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--ink-2); font-size: 13px; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -549,7 +551,7 @@ body.win-open .cload { display: none; }
 .msg__a { margin-top: 6px; }
 
 /* ---------- Cinema: the candle in 3D ---------- */
-.cview canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.cview > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .cv__ov { position: absolute; inset: 0; pointer-events: none; }
 .cv__ov > * { pointer-events: auto; }
 .cv__tools { position: absolute; left: 14px; top: 14px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -608,6 +610,41 @@ body.win-open .cload { display: none; }
 .kv dd { margin: 0; text-align: right; font: 12px var(--mono); }
 .pop__b { display: flex; gap: 6px; flex-wrap: wrap; }
 .pop__b .btn { flex: 1; height: 34px; padding: 0 14px; }
+.pop__b .pop__hb { flex-basis: 100%; }
+
+/* the wallet's history in Cinema: left of the candle, the card on the right */
+.hist {
+  position: absolute; left: 14px; top: 78px; bottom: 16px; width: 300px; padding: 14px 16px 12px; border-radius: 20px;
+  background: var(--pane-solid); display: flex; flex-direction: column; min-height: 0; animation: pop .2s ease-out;
+}
+.hist__t { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist__t b { color: var(--ink); font-weight: 600; }
+.hist__who { margin: 4px 0 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist__f { align-self: flex-start; flex: none; }
+.hist__f .chip { padding: 0 9px; white-space: nowrap; }
+.hist__msg { margin: 14px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.hist__retry { align-self: flex-start; margin-top: 10px; }
+.hist__strip { display: block; flex: none; width: 100%; height: 60px; margin: 12px 0 0; border-radius: 12px; background: rgba(255, 255, 255, .55); box-shadow: inset 0 0 0 1px var(--glass-rim); }
+.hist__p { margin: 10px 0 0; font-size: 13px; line-height: 1.4; font-weight: 600; letter-spacing: -.003em; text-wrap: pretty; }
+.hist__kv { margin: 10px 0 8px; flex: none; }
+.hist__b { flex: 1; min-height: 0; overflow: auto; margin: 0 -8px; padding: 0 8px; scrollbar-width: thin; }
+.hist__l { list-style: none; margin: 0 -8px; padding: 0; border-top: 1px solid rgba(10, 10, 10, .06); }
+.hrow {
+  display: grid; grid-template-columns: 52px 1fr auto; grid-template-rows: auto auto; column-gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: 10px;
+  background: none; text-align: left; font: 11px var(--mono); color: var(--ink); cursor: pointer;
+}
+.hrow:hover, .hrow:focus-visible { background: rgba(255, 255, 255, .8); outline: none; }
+.hrow[aria-disabled="true"] { cursor: default; }
+.hrow[aria-disabled="true"]:hover { background: none; }
+.hrow--here { box-shadow: inset 2px 0 0 var(--ink); background: rgba(10, 10, 10, .035); }
+.hrow__s { grid-row: 1 / 3; align-self: center; font-weight: 600; white-space: nowrap; }
+.hrow__t { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hrow__u { text-align: right; font-weight: 600; white-space: nowrap; }
+.hrow__p { grid-column: 2 / 4; color: var(--ink-3); font-size: 10px; }
+.hist__own { flex: none; margin: 8px 0 0; font-size: 10.5px; line-height: 1.4; color: var(--ink-3); }
+.cv--hist .varr--l { left: 328px; }
+.cv__both { margin: 10px auto 0; height: 28px; font-size: 11px; }
+.cv__bs { display: none; }
 
 /* ---------- the wallet scan ---------- */
 .wview { overflow: auto; padding: 20px 22px 26px; scrollbar-width: thin; }
@@ -765,6 +802,8 @@ body.win-open .cload { display: none; }
   .cv__hud { width: calc(100% - 20px); bottom: 10px; padding: 10px 14px 12px; }
   .cv__sub { font-size: 15px; }
   .cacts { right: 10px; bottom: 34px; }
+  .cacts__fl { display: none; }
+  .cacts__fs { display: inline; }
   .chart .hint { left: 10px; right: 10px; bottom: 76px; width: fit-content; max-width: calc(100% - 20px); }
   .cv__tools { left: 10px; top: 10px; }
   .cv__tools .chip--ic { display: none; }
@@ -778,6 +817,11 @@ body.win-open .cload { display: none; }
   .varr--l { left: 8px; }
   .varr--r { right: 8px; }
   .pop { left: 10px; right: 10px; top: 56px; width: auto; }
+  /* on a phone the history takes the card's place; ✕ brings the card back */
+  .hist { left: 10px; right: 10px; top: 56px; bottom: 10px; width: auto; }
+  .cv--hist .pop, .cv--hist .varr, .cv--hist .cv__hud { display: none; }
+  .cv__bl { display: none; }
+  .cv__bs { display: inline; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ws__g { grid-template-columns: 1fr; }
   .ws__stack { position: relative; height: 300px; min-height: 0; }
@@ -792,6 +836,10 @@ body.win-open .cload { display: none; }
   .ld--sm .ld__lbl { font-size: 8px; letter-spacing: .12em; }
   .ld--sm .ld__note { display: none; }
   .ld__mark { width: 60px; height: 76px; }
+}
+
+@media (min-width: 721px) and (max-width: 1319px) {
+  .hist { bottom: 206px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

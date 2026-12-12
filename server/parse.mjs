@@ -208,6 +208,23 @@ export function tradeOf(row, mint) {
   };
 }
 
+/** One wallet's trades in one token (CoinGecko's trades by wallet, filtered
+   by token), seen from `mint`. A row that does not touch the token is left
+   out, so the answer holds even if the filter were not applied. A row with no
+   price of its own gets one from its amount. */
+export function walletTradesIn(json, mint, wallet) {
+  const out = [];
+  for (const r of arr(json?.data)) {
+    const a = r?.attributes || {};
+    if (a.from_token_address !== mint && a.to_token_address !== mint) continue;
+    const x = tradeOf({ ...r, attributes: { ...a, tx_from_address: wallet } }, mint);
+    if (!x) continue;
+    if (x.price == null) { const amt = num(x.buy ? a.to_token_amount : a.from_token_amount); if (amt > 0 && x.usd > 0) x.price = x.usd / amt; }
+    out.push(x);
+  }
+  return out;
+}
+
 export function tradesFrom(json, mint) {
   return arr(json?.data).map(r => tradeOf(r, mint)).filter(Boolean);
 }
