@@ -187,11 +187,14 @@ export function makeCinema(host, opt) {
      this candle, on this chart or as far back as CoinGecko gives them. */
   function histHTML() {
     const H = v.hist, sym = esc(opt.sym()), res = v.res, [c0, c1] = opt.range();
-    const seg = [['candle', 'This candle'], ['chart', 'Whole chart'], ['all', 'All time']].map(([k, t]) => `<button class="chip" data-hf="${k}" aria-pressed="${H.f === k}">${t}</button>`).join('');
+    const seg = [['candle', 'This candle'], ['chart', 'Whole chart'], ['all', 'All']].map(([k, t]) => `<button class="chip" data-hf="${k}" aria-pressed="${H.f === k}">${t}</button>`).join('');
     let body = '';
     if (H.st === 'wait') body = `<p class="hist__msg"><span class="cv__live">Reading its trades</span></p>`;
     else if (H.st === 'fail') body = `<p class="hist__msg">${esc(H.err)}</p><button class="chip hist__retry" data-v="hretry">Try again</button>`;
     else {
+      const day = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' }), since = Number.isFinite(H.d.since) ? day(H.d.since) : '';
+      // how far back the trades reach: the asked window, or the oldest held when the read stopped at its cap
+      const back = H.d.complete ? (H.d.since || 0) : (H.d.trades?.length ? H.d.trades[H.d.trades.length - 1].t : Infinity);
       const all = H.d.trades || [], list = H.f === 'candle' ? within(all, res.t0, res.t1) : H.f === 'chart' ? within(all, c0, c1) : all, s = summary(list);
       const at = t => { const d = new Date(t); return (H.f === 'candle' ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' · ') + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); };
       const net = s.net, rows = list.slice(0, 200).map(x => {
@@ -204,7 +207,7 @@ export function makeCinema(host, opt) {
           + (s.avgBuy != null ? `<dt>Average buy price</dt><dd>${esc(price(s.avgBuy))}</dd>` : '') + (s.avgSell != null ? `<dt>Average sell price</dt><dd>${esc(price(s.avgSell))}</dd>` : '')
           + (s.buys && s.sells ? `<dt>Sold minus bought</dt><dd>${net >= 0 ? '+' : '-'}${usd(Math.abs(net))}</dd>` : '') + `</dl>` : '')
         + (list.length ? `<ol class="hist__l">${rows}</ol>` : '') + '</div>'
-        + `<p class="hist__own">${list.length > 200 ? `The newest 200 of ${list.length} shown. ` : ''}${H.d.complete ? `Every trade CoinGecko lists for this wallet in ${sym}.` : `Its newest ${all.length} trades in ${sym}, from CoinGecko.`}${H.f !== 'candle' ? ' Click a trade to open its candle.' : ''}</p>`;
+        + `<p class="hist__own">${list.length > 200 ? `The newest 200 of ${list.length} shown. ` : ''}${H.d.complete ? `Every trade of this wallet in ${sym}${since ? ` since ${esc(since)}` : ''}` : `Its newest ${all.length} trades in ${sym}${all.length ? `, back to ${esc(day(all[all.length - 1].t))}` : ''}`}, from CoinGecko.${H.f === 'chart' && back > c0 ? ' The chart reaches further back than that.' : ''}${H.f !== 'candle' ? ' Click a trade to open its candle.' : ''}</p>`;
     }
     return `<aside class="hist" aria-label="This wallet's trades in ${sym}"><div class="pop__h"><span class="hist__t">Trades in <b>${sym}</b></span><button class="chip chip--x" data-v="hclose" aria-label="Close the history">✕</button></div>`
       + `<p class="hist__who"><span class="addr" title="${esc(H.a)}">${esc(v.nameOf(H.a))}</span></p>`

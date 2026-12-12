@@ -147,7 +147,7 @@ flowchart LR
 | `/onchain/networks/solana/tokens/{mint}/top_holders` | The "Holds n%" label |
 | `/onchain/wallets/{wallet}/balances?networks=solana` | The wallet scan's holdings, already priced |
 | `/onchain/wallets/{wallet}/pnl?networks=solana` | Open and closed PnL, per token and in total |
-| `/onchain/networks/solana/wallets/{wallet}/trades` | The wallet's latest swaps; with `token={mint}` and the cursor, its whole trail in one token (up to 900 trades): the history beside an opened candle, and the candles of each followed wallet (at most 12) on every chart. Kept two minutes, shared by every visitor. |
+| `/onchain/networks/solana/wallets/{wallet}/trades` | The wallet's latest swaps; with `token={mint}`, `from` 90 days back and the cursor, its whole trail in one token (up to 900 trades; asked without a range, CoinGecko answers about the last 7 days, and ZUUM says under the list how far back the answer reaches): the history beside an opened candle, and the candles of each followed wallet (at most 12) on every chart. Kept two minutes, shared by every visitor. |
 | `/key` | The server's own credit check (`npm run probe`) |
 
 **The skyline in detail** (`server/city.mjs`):
@@ -245,7 +245,7 @@ side by side, and `tokens/multi` for the holdings' logos.
 The deep dive, for when one wallet's move raises a question.
 
 1. **Click a plate**: the wallet's history opens on the left of the candle,
-   its card on the right. **This candle**, **Whole chart** or **All time**:
+   its card on the right. **This candle**, **Whole chart** or **All**:
    every buy and sell of that wallet in the token, with time, size and
    price, its trades dotted on a strip of the chart (mint for buys, coral
    for sells), and the totals: bought, sold, average prices, sold minus
@@ -394,7 +394,7 @@ the next visitor's look is free.
 
    **Its trail** opens beside the candle, on the left (on a wide screen as
    soon as a wallet is picked): its buys and sells in the token in this
-   candle, on the whole chart or all time, a strip of the chart with its
+   candle, on the whole chart or as far back as the read reaches, a strip of the chart with its
    trades on it, its totals and average prices, and one line of facts.
    Click a trade to open its candle with the wallet still selected.
 
