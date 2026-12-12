@@ -76,21 +76,30 @@ test('history: a later page failing keeps what was read, marked partial; a refus
   await assert.rejects(api2.history(W, MINT), e => e.code === 'visitor');
 });
 
-test('history: asks 90 days back, says how far it reaches, and falls back to the default week if the range is refused', async () => {
+test('history: asks 90 days back with from and to together, says how far it reaches, and steps down if the range is refused', async () => {
   const { api, calls } = liveOn(() => ({ data: [row(1, true, 10)] }));
   const t = Date.now(), h = await api.history(W, MINT);
   const from = Date.parse(calls[0].q.from + 'Z');
   assert.ok(Math.abs(t - 90 * 86_400_000 - from) < 120_000);
+  assert.ok(Date.parse(calls[0].q.to + 'Z') > t - 60_000);   // CoinGecko takes from only with to
   assert.equal(h.since, from);
   const { api: api2, calls: c2 } = liveOn((path, q) => {
     if (q.from) throw Object.assign(new Error('upstream 422'), { status: 422 });
     return { data: [row(1, true, 10)] };
   });
   const h2 = await api2.history(W, MINT);
-  assert.equal(c2.length, 2);
-  assert.equal(c2[1].q.from, undefined);
+  assert.equal(c2.length, 3);                                   // 90 days, 30 days, then CoinGecko's own window
+  assert.ok(Math.abs(Date.parse(c2[1].q.from + 'Z') - (Date.now() - 30 * 86_400_000)) < 120_000);
+  assert.equal(c2[2].q.from, undefined);
+  assert.equal(c2[2].q.to, undefined);
   assert.equal(h2.trades.length, 1);
   assert.ok(Math.abs(Date.now() - 7 * 86_400_000 - h2.since) < 120_000);   // CoinGecko's own window, said as such
+  // a 30-day range taken after a refused 90: since says 30 days
+  const { api: api4 } = liveOn((path, q) => {
+    if (q.from && Date.now() - Date.parse(q.from + 'Z') > 60 * 86_400_000) throw Object.assign(new Error('upstream 400'), { status: 400 });
+    return { data: [] };
+  });
+  assert.ok(Math.abs((await api4.history(W, MINT)).since - (Date.now() - 30 * 86_400_000)) < 120_000);
   // any other failure is not taken for a refused range
   const { api: api3, calls: c3 } = liveOn(() => { throw Object.assign(new Error('upstream 500'), { status: 500 }); });
   await assert.rejects(api3.history(W, MINT));

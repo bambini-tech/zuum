@@ -3,6 +3,16 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.18.2] - 2026-12-12
+
+### Fixed
+- A wallet's history now really reaches back up to 90 days. The longer
+  range in 0.18.1 was refused by CoinGecko, which takes a start date only
+  together with an end date, so the history still stopped after a week.
+  ZUUM now sends both, and steps down to 30 days, then to the last week,
+  if a range is refused. The line under the list keeps saying how far
+  back the trades go.
+
 ## [0.18.1] - 2026-12-12
 
 ### Fixed
