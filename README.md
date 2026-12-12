@@ -31,6 +31,15 @@ stacked inside: the side that moved the price on top, biggest first. One
 sentence says what happened ("3 wallets did 53% of the buying"). A click on a
 wallet shows who it is, and one more click scans its whole Solana portfolio.
 
+Then follow the money. Beside the candle, the wallet's **trail**: every buy
+and sell it made in the token, in this candle, on this chart or as far back
+as CoinGecko goes, on a strip of the chart and in one factual line ("Bought
+$8.13K, sold $20.7K: first sell 6.7 h after the first buy"). A wallet that
+bought and sold inside the same candle is joined across it. Follow a wallet
+and every chart you open lights up the candles it traded, so a pattern
+across tokens shows itself: the wallet that calls a token and sells into the
+buying is there to see, in the same candle.
+
 Every number on screen comes from the **CoinGecko API**: 19 of its endpoints,
 one key, no other data source. ZUUM is read-only on purpose: no wallet
 connection, no signing, no transactions.
@@ -65,6 +74,7 @@ flowchart LR
 | **`trades/range`** with a cursor, a time range and `trade_volume_in_usd_greater_than` | **Every trade inside one candle**, of any age. ZUUM reads a candle's own time range page by page, and for a candle too busy to read whole it keeps the newest pages plus every trade over $500. Each trade's signer becomes a plate in the 3D candle. Without this endpoint, the core of ZUUM would need its own Solana indexer. |
 | **`top_traders`** with `include_address_label`, and **`top_holders`** | **Who the wallets are**: CoinGecko's name for an address (an exchange, a pool, a known trader), "Top trader #n" with its realised PnL in the token, "Holds n%". |
 | **Wallet `balances`, `pnl` and `trades`** on Solana | **A whole wallet scan in three parallel calls**: holdings already priced, open and closed PnL per token, the latest swaps. No price lookups of ZUUM's own. |
+| **Wallet `trades`** with its `token` filter and cursor | **A wallet's trail in one token**: every buy and sell of one wallet in the token on screen, up to 900 trades in three pages of 300, newest first. It feeds the history beside an opened candle and lights up the candles a followed wallet traded on any chart. Without it, ZUUM could only find a wallet in the trades it already held. |
 | **`trending_pools`**, **`new_pools`**, **`megafilter`** with `good_gt_score`, **`coins/markets`** for `solana-ecosystem` | **Discovery with a quality bar**: Trending, New, Long tail (pools that pass CoinGecko's GT score check with liquidity, volume, age and activity floors), Top (CoinGecko's own ranking) and Gainers. |
 | **OHLCV** on minute, hour and day | **The chart** in six timeframes, the miniature charts, the skyline's hourly towers and ZUUM's technical read, all from the same cached candles. |
 | **Token `info`** | **Safety facts** on every card: GT score, mint and freeze authority, top-10 holder share, holders. |
@@ -137,7 +147,7 @@ flowchart LR
 | `/onchain/networks/solana/tokens/{mint}/top_holders` | The "Holds n%" label |
 | `/onchain/wallets/{wallet}/balances?networks=solana` | The wallet scan's holdings, already priced |
 | `/onchain/wallets/{wallet}/pnl?networks=solana` | Open and closed PnL, per token and in total |
-| `/onchain/networks/solana/wallets/{wallet}/trades` | The wallet's latest swaps |
+| `/onchain/networks/solana/wallets/{wallet}/trades` | The wallet's latest swaps; with `token={mint}` and the cursor, its whole trail in one token (up to 900 trades): the history beside an opened candle, and the candles of each followed wallet (at most 12) on every chart. Kept two minutes, shared by every visitor. |
 | `/key` | The server's own credit check (`npm run probe`) |
 
 **The skyline in detail** (`server/city.mjs`):
@@ -174,7 +184,7 @@ in the wallet scan.
 
 ## See it work
 
-All three recordings are real sessions on the live site, with live
+The recordings are real sessions on the live site, with live
 CoinGecko data, at their real speed.
 
 ### 1. From the skyline into a candle
@@ -229,6 +239,37 @@ the candle.
 
 *CoinGecko behind it:* wallet `balances`, `pnl` and `trades`, three calls
 side by side, and `tokens/multi` for the holdings' logos.
+
+### 4. Follow the money: a wallet's trail
+
+The deep dive, for when one wallet's move raises a question.
+
+1. **Click a plate**: the wallet's history opens on the left of the candle,
+   its card on the right. **This candle**, **Whole chart** or **All time**:
+   every buy and sell of that wallet in the token, with time, size and
+   price, its trades dotted on a strip of the chart (mint for buys, coral
+   for sells), and the totals: bought, sold, average prices, sold minus
+   bought.
+2. **One line says what it did**, as facts: "Bought $8.13K, sold $20.7K:
+   first sell 6.7 h after the first buy. Took out $12.5K more than it put
+   in." ZUUM names what happened and when, never a motive.
+3. **Click any trade** in the list: the candle it happened in opens, the
+   same wallet still selected. Step through a wallet's whole story candle by
+   candle.
+4. **Both sides of one candle.** A wallet that bought and sold inside the
+   same candle is joined across it: both its plates outlined and linked,
+   "same wallet", and its card says what it did on the other side and the
+   difference. Under the finding, **⇄ n wallets bought and sold in this
+   candle** steps through them.
+5. **Follow** a wallet (a caller, a whale, a dev) and open any chart: ZUUM
+   reads each followed wallet's trades in that token and rings the candles
+   they traded. **◎ n followed wallets traded …** opens those candles one by
+   one, newest first, with the wallet selected and its history open. The
+   more wallets you follow, the more patterns show across tokens.
+
+*CoinGecko behind it:* wallet `trades` with its `token` filter, page by page
+with the cursor (one call for most wallets), kept two minutes and shared, so
+the next visitor's look is free.
 
 ## Gallery
 
@@ -339,17 +380,30 @@ side by side, and `tokens/multi` for the holdings' logos.
    - The ring shows how much of the candle's volume is drawn.
    - The two candles on each side stand at their real price level. ‹ › or the
      arrow keys step through them without zooming out.
+   - **⇄ n wallets bought and sold in this candle** lists the wallets on
+     both sides, one click each.
 7. **Meet the wallet.** Its card shows:
    - CoinGecko's name for the address, when it has one (an exchange, a pool,
      a known trader);
    - ZUUM's labels: whale, top trader #n, holder %, busy, both sides;
    - what it did in this candle and its share of that side;
    - its realised PnL in the token, when CoinGecko lists it as a top trader;
-   - how many candles it traded.
+   - how many candles it traded;
+   - when it was on both sides of the candle: what it did on the other side
+     and sold minus bought, with its two plates joined in the 3D candle.
+
+   **Its trail** opens beside the candle, on the left (on a wide screen as
+   soon as a wallet is picked): its buys and sells in the token in this
+   candle, on the whole chart or all time, a strip of the chart with its
+   trades on it, its totals and average prices, and one line of facts.
+   Click a trade to open its candle with the wallet still selected.
 
    **Follow** keeps the wallet under **Wallets** on the home page, next to
    the watchlist, with its label and last scanned value: one click scans it
-   again. Rings mark every candle a followed wallet traded, on every chart.
+   again. Rings mark every candle a followed wallet traded, on every chart:
+   ZUUM reads each followed wallet's own trades in the token, so the rings
+   reach as far back as the chart does. **◎ n followed wallets traded …** on
+   the chart opens those candles one by one, the wallet selected.
    Follow works from a candle's wallet card and from the wallet scan.
    **Nicknames:** the pencil next to a wallet's address names it ("Smart
    money", "Dev wallet"). Following a wallet asks for one. The name stands in
