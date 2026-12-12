@@ -6,8 +6,8 @@ import { asShared } from './spend.mjs';
 import { fieldFromPools, logosFromMulti, solanaMints, topFromMarkets, chainFacts, tokenSummary, candles, tradesFrom, walletTradesIn, mergeTrades, topLists, walletSummary, B58 } from './parse.mjs';
 
 const MIN = 60_000, DAY = 1440 * MIN;
-/* a wallet's trades in a token: how far back ZUUM asks, and CoinGecko's own window when no range is given */
-const HISTORY_DAYS = [90, 30], DEFAULT_WINDOW = 7 * DAY;
+/* a wallet's trades in a token: CoinGecko's own window when no range is given, the older windows ZUUM walks back in, and how many */
+const DEFAULT_WINDOW = 7 * DAY, HISTORY_STEP = 6 * DAY, HISTORY_WINDOWS = 15, HISTORY_MAX = 900, HISTORY_PAGES = 20;
 const TF = { '1m': ['minute', 1, 0.5 * MIN], '5m': ['minute', 5, 1 * MIN], '15m': ['minute', 15, 2 * MIN], '1h': ['hour', 1, 1 * MIN], '4h': ['hour', 4, 5 * MIN], '1d': ['day', 1, 15 * MIN] };
 export const TFS = Object.keys(TF);
 export const TFMS = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1h': 60 * MIN, '4h': 240 * MIN, '1d': 1440 * MIN };
@@ -278,30 +278,44 @@ export function makeLive({ get, cache, config, recorder, state = null, log = () 
        opened candle, and the candles a followed wallet traded on a chart.
        Pages of 300, up to three (900 trades); most wallets need one. A read
        cut short keeps what it got and is read again soon.
-       Asked without a range, CoinGecko answers about the last 7 days (seen
-       live 2026-12-12), so the read asks for a range: `from` and `to`, which
-       CoinGecko takes only together. HISTORY_DAYS back first; a refused range
-       steps down (30 days), then to the default window. `since` says how far
-       back the answer reaches, so the page never claims more. */
-    async history(addr, mint) {
-      return cached(`hist:${addr}:${mint}`, v => (v.partial ? 30_000 : 2 * MIN), async () => {
-        const path = `/onchain/networks/solana/wallets/${addr}/trades`, seen = new Set(), now = Date.now();
-        const to = Math.floor(now / MIN) * MIN, ranges = [...HISTORY_DAYS.map(d => to - d * DAY), null];
-        let trades = [], cursor = null, pages = 0, partial = false, from = ranges.shift();
-        while (pages < 3) {
-          let j;
-          try { j = await get(path, { token: mint, per_page: 300, ...(from ? { from: iso(from), to: iso(to + MIN) } : {}), cursor }); } catch (e) {
-            if (!pages && from && (e?.status === 400 || e?.status === 422)) { from = ranges.shift(); continue; }   // the range refused: a shorter one, then the default window
-            if (!pages || isLimit(e)) throw e;
-            partial = true; break;
+       Asked without a range, CoinGecko answers the last 7 days (seen live
+       2026-12-12), and a 30- or 90-day range was refused. So the read walks
+       back in windows: CoinGecko's own week first, then 6-day windows that
+       end in the past, `from` and `to` together, up to `windows` in all (15
+       reach about 90 days). It stops at 900 trades (20 calls at most), and at a window that is
+       refused, keeping what it has. `since` says how far back the answer
+       reaches, so the page never claims more. */
+    async history(addr, mint, windows = HISTORY_WINDOWS) {
+      const W = Math.max(1, Math.min(HISTORY_WINDOWS, Math.floor(windows) || 1));
+      return cached(`hist:${addr}:${mint}:${W}`, v => (v.partial ? 30_000 : 2 * MIN), async () => {
+        const path = `/onchain/networks/solana/wallets/${addr}/trades`, seen = new Set(), now = Math.floor(Date.now() / MIN) * MIN;
+        let trades = [], pages = 0, partial = false, capped = false, since = now - DEFAULT_WINDOW;
+        /* one window, page by page with the cursor, until 900 trades are held */
+        const read = async range => {
+          let cursor = null, n = 0;
+          do {
+            let j;
+            // a page after the first of its window failing keeps what was read, marked partial
+            try { j = await get(path, { token: mint, per_page: 300, ...range, cursor }); } catch (e) { if (!n) throw e; partial = true; return; }
+            n++;
+            for (const x of walletTradesIn(j, mint, addr)) if (!seen.has(x.id)) { seen.add(x.id); trades.push(x); }
+            cursor = typeof j?.meta?.next_cursor === 'string' && j.meta.next_cursor ? j.meta.next_cursor : null;
+            pages++;
+          } while (cursor && trades.length < HISTORY_MAX && pages < HISTORY_PAGES);
+          if (cursor) capped = true;
+        };
+        await read({});   // CoinGecko's own week: a failure on its first page is the answer's failure
+        for (let k = 1; k < W && !capped && !partial; k++) {
+          if (trades.length >= HISTORY_MAX || pages >= HISTORY_PAGES) { capped = true; break; }   // the cap reached between windows: the older ones were not read
+          const to = now - DEFAULT_WINDOW - (k - 1) * HISTORY_STEP, from = to - HISTORY_STEP;
+          try { await read({ from: iso(from), to: iso(to) }); } catch (e) {
+            if (isLimit(e) || !(e?.status === 400 || e?.status === 422)) partial = true;   // a refused window ends the walk; anything else is read again soon
+            break;
           }
-          for (const x of walletTradesIn(j, mint, addr)) if (!seen.has(x.id)) { seen.add(x.id); trades.push(x); }
-          cursor = typeof j?.meta?.next_cursor === 'string' && j.meta.next_cursor ? j.meta.next_cursor : null;
-          pages++;
-          if (!cursor) break;
+          since = from;
         }
         trades.sort((x, y) => y.t - x.t);
-        return { wallet: addr, mint, trades, complete: !cursor && !partial, pages, since: from || now - DEFAULT_WINDOW, ...(partial ? { partial: true } : {}) };
+        return { wallet: addr, mint, trades, complete: !capped && !partial, pages, since, ...(partial ? { partial: true } : {}) };
       });
     },
 

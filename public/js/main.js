@@ -548,8 +548,10 @@ function followRings() {
    are shared through ZUUM's cache. */
 function followScan(only = null) {
   const mint = A.tok?.mint, n = A.load; if (!mint) return;
+  // as far back as the chart reaches: the last week, then 6-day windows, at most 3 a wallet
+  const back = A.candles.length ? Date.now() - A.candles[0][0] : 0, w = Math.min(3, 1 + Math.max(0, Math.ceil((back - 7 * 86_400_000) / (6 * 86_400_000))));
   for (const a of only || store.wallets.slice(0, 12).map(w => w.a)) {
-    API.history(a, mint).then(d => { if (n === A.load && A.tok?.mint === mint) { A.fh.set(a, d.trades || []); followRings(); } }).catch(() => {});
+    API.history(a, mint, w).then(d => { if (n === A.load && A.tok?.mint === mint) { A.fh.set(a, d.trades || []); followRings(); } }).catch(() => {});
   }
 }
 /* the next candle a followed wallet traded, newest first: opened with that
