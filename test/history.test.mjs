@@ -47,20 +47,20 @@ function liveOn(answer) {
   return { api: makeLive({ get, cache: new Cache(100), config: loadConfig({ COINGECKO_API_KEY: KEY }), recorder: null }), calls };
 }
 
-test('history: filtered by the token, page after page up to three, newest first, no duplicates', async () => {
+test('history: filtered by the token, page after page with the cursor, newest first, no duplicates', async () => {
   const pages = [[row(1, true, 10), row(2, false, 5)], [row(2, false, 5), row(3, true, 7)], [row(4, false, 9)], [row(5, true, 1)]];
   const { api, calls } = liveOn((path, q) => {
     const k = q.cursor ? Number(q.cursor) : 0;
     return { data: pages[k], meta: { next_cursor: k + 1 < pages.length ? String(k + 1) : null } };
   });
-  const h = await api.history(W, MINT);
-  assert.equal(calls.length, 3);
+  const h = await api.history(W, MINT, 1);   // CoinGecko's own week only
+  assert.equal(calls.length, 4);
   assert.ok(calls.every(c => c.path === `/onchain/networks/solana/wallets/${W}/trades` && c.q.token === MINT && c.q.per_page === 300));
-  assert.deepEqual(h.trades.map(x => x.id), ['r4', 'r3', 'r2', 'r1']);
-  assert.equal(h.complete, false);        // a fourth page was there: said, not hidden
-  assert.equal(h.pages, 3);
-  await api.history(W, MINT);
-  assert.equal(calls.length, 3);          // kept: the next visitor's read is free
+  assert.deepEqual(h.trades.map(x => x.id), ['r5', 'r4', 'r3', 'r2', 'r1']);
+  assert.equal(h.complete, true);
+  assert.equal(h.pages, 4);
+  await api.history(W, MINT, 1);
+  assert.equal(calls.length, 4);          // kept: the next visitor's read is free
 });
 
 test('history: a later page failing keeps what was read, marked partial; a refused first read is the limit', async () => {
@@ -76,34 +76,49 @@ test('history: a later page failing keeps what was read, marked partial; a refus
   await assert.rejects(api2.history(W, MINT), e => e.code === 'visitor');
 });
 
-test('history: asks 90 days back with from and to together, says how far it reaches, and steps down if the range is refused', async () => {
+test('history: CoinGecko\'s own week first, then 6-day windows back, from and to together, ending in the past', async () => {
+  const D = 86_400_000;
   const { api, calls } = liveOn(() => ({ data: [row(1, true, 10)] }));
-  const t = Date.now(), h = await api.history(W, MINT);
-  const from = Date.parse(calls[0].q.from + 'Z');
-  assert.ok(Math.abs(t - 90 * 86_400_000 - from) < 120_000);
-  assert.ok(Date.parse(calls[0].q.to + 'Z') > t - 60_000);   // CoinGecko takes from only with to
-  assert.equal(h.since, from);
-  const { api: api2, calls: c2 } = liveOn((path, q) => {
-    if (q.from) throw Object.assign(new Error('upstream 422'), { status: 422 });
+  const t = Date.now(), h = await api.history(W, MINT, 4);
+  assert.equal(calls.length, 4);
+  assert.equal(calls[0].q.from, undefined);                    // the default window, proven to work
+  const win = calls.slice(1).map(c => [Date.parse(c.q.from + 'Z'), Date.parse(c.q.to + 'Z')]);
+  assert.ok(win.every(([a, b]) => b - a === 6 * D && b <= t));  // 6 days each, never ending in the future
+  assert.ok(Math.abs(win[0][1] - (t - 7 * D)) < 120_000);       // they pick up where the week ends
+  assert.equal(win[1][1], win[0][0]);
+  assert.equal(h.since, win[2][0]);                             // how far back it reached: 7 + 3 × 6 days
+  assert.equal(h.complete, true);
+  assert.equal((await api.history(W, MINT, 99)).since <= t - 90 * D + 120_000, true);   // at most 15 windows, about 90 days
+});
+
+test('history: a refused window ends the walk, keeping what it has; other failures read again soon', async () => {
+  const D = 86_400_000;
+  const { api, calls } = liveOn((path, q) => {
+    if (q.from && Date.now() - Date.parse(q.from + 'Z') > 14 * D) throw Object.assign(new Error('upstream 422'), { status: 422 });
     return { data: [row(1, true, 10)] };
   });
-  const h2 = await api2.history(W, MINT);
-  assert.equal(c2.length, 3);                                   // 90 days, 30 days, then CoinGecko's own window
-  assert.ok(Math.abs(Date.parse(c2[1].q.from + 'Z') - (Date.now() - 30 * 86_400_000)) < 120_000);
-  assert.equal(c2[2].q.from, undefined);
-  assert.equal(c2[2].q.to, undefined);
-  assert.equal(h2.trades.length, 1);
-  assert.ok(Math.abs(Date.now() - 7 * 86_400_000 - h2.since) < 120_000);   // CoinGecko's own window, said as such
-  // a 30-day range taken after a refused 90: since says 30 days
-  const { api: api4 } = liveOn((path, q) => {
-    if (q.from && Date.now() - Date.parse(q.from + 'Z') > 60 * 86_400_000) throw Object.assign(new Error('upstream 400'), { status: 400 });
-    return { data: [] };
-  });
-  assert.ok(Math.abs((await api4.history(W, MINT)).since - (Date.now() - 30 * 86_400_000)) < 120_000);
-  // any other failure is not taken for a refused range
-  const { api: api3, calls: c3 } = liveOn(() => { throw Object.assign(new Error('upstream 500'), { status: 500 }); });
+  const h = await api.history(W, MINT, 15);
+  assert.equal(calls.length, 3);                                // the week, one window, the refused one
+  assert.ok(Math.abs(h.since - (Date.now() - 13 * D)) < 120_000);
+  assert.equal(h.complete, true);
+  assert.equal(h.partial, undefined);
+  const { api: api2 } = liveOn((path, q) => { if (q.from) throw Object.assign(new Error('upstream 500'), { status: 500 }); return { data: [row(1, true, 10)] }; });
+  const h2 = await api2.history(W, MINT, 15);
+  assert.equal(h2.partial, true);                               // kept 30 s, not 2 minutes
+  assert.ok(Math.abs(h2.since - (Date.now() - 7 * D)) < 120_000);
+  // the default week failing is the answer failing
+  const { api: api3 } = liveOn(() => { throw Object.assign(new Error('upstream 500'), { status: 500 }); });
   await assert.rejects(api3.history(W, MINT));
-  assert.equal(c3.length, 1);
+});
+
+test('history: 900 trades end the walk, said as not complete', async () => {
+  let k = 0;
+  const page = () => ({ data: Array.from({ length: 300 }, () => row(++k, true, 1)) });
+  const { api, calls } = liveOn(page);
+  const h = await api.history(W, MINT, 15);
+  assert.equal(calls.length, 3);                                // 3 × 300 trades, across windows
+  assert.equal(h.trades.length, 900);
+  assert.equal(h.complete, false);
 });
 
 let app, base;
@@ -127,6 +142,8 @@ test('/api/history answers a wallet\'s trades in a token, and checks both addres
   assert.equal((await fetch(`${base}/api/history/${w}?mint=nope`)).status, 400);
   assert.equal((await fetch(`${base}/api/history/${w}`)).status, 400);
   assert.equal((await fetch(`${base}/api/history/nope?mint=${mint}`)).status, 400);
+  assert.equal((await fetch(`${base}/api/history/${w}?mint=${mint}&w=0`)).status, 400);
+  assert.equal((await fetch(`${base}/api/history/${w}?mint=${mint}&w=3`)).status, 200);
 });
 
 const tr = (k, wallet, buy, usd, dt = k * 1000, price = 1) => ({ id: 'x' + k, t: T0 + dt, buy, usd, price, wallet, tx: 'tx' + k });

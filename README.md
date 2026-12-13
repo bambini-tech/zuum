@@ -147,7 +147,7 @@ flowchart LR
 | `/onchain/networks/solana/tokens/{mint}/top_holders` | The "Holds n%" label |
 | `/onchain/wallets/{wallet}/balances?networks=solana` | The wallet scan's holdings, already priced |
 | `/onchain/wallets/{wallet}/pnl?networks=solana` | Open and closed PnL, per token and in total |
-| `/onchain/networks/solana/wallets/{wallet}/trades` | The wallet's latest swaps; with `token={mint}`, a `from`/`to` range of 90 days (30 if the longer one is refused) and the cursor, its whole trail in one token (up to 900 trades; asked without a range, CoinGecko answers about the last 7 days, and ZUUM says under the list how far back the answer reaches): the history beside an opened candle, and the candles of each followed wallet (at most 12) on every chart. Kept two minutes, shared by every visitor. |
+| `/onchain/networks/solana/wallets/{wallet}/trades` | The wallet's latest swaps; with `token={mint}` and the cursor, its whole trail in one token (up to 900 trades). Asked without a range, CoinGecko answers the last 7 days, so ZUUM walks back from there in 6-day `from`/`to` windows, about 90 days for a wallet's history and as far as the chart reaches for the follow rings, and says under the list how far back the answer reaches: the history beside an opened candle, and the candles of each followed wallet (at most 12) on every chart. Kept two minutes, shared by every visitor. |
 | `/key` | The server's own credit check (`npm run probe`) |
 
 **The skyline in detail** (`server/city.mjs`):

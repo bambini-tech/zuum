@@ -235,7 +235,10 @@ export function createApp(env = process.env, { log = m => console.log(m), fetchI
         // one wallet's trades in one token: /api/history/{wallet}?mint={token}
         const mint = String(url.searchParams.get('mint') || '');
         if (!B58.test(mint)) return json(res, 400, { error: 'not a Solana token address' });
-        return json(res, 200, await api.history(arg, mint), 20);
+        // how many windows back: a whole history (15, about 90 days) or as far as a chart needs
+        const w = Number(url.searchParams.get('w') || 15);
+        if (!Number.isInteger(w) || w < 1 || w > 15) return json(res, 400, { error: 'w is 1 to 15' });
+        return json(res, 200, await api.history(arg, mint, w), 20);
       }
       case 'candle': {
         // one candle read in full: its timeframe, and its open time on that timeframe's grid

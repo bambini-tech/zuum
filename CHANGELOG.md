@@ -3,6 +3,16 @@
 Every version of ZUUM, newest on top. A new version on `main` is tagged
 `vX.Y.Z` and published as a GitHub release with its section from this file.
 
+## [0.18.3] - 2026-12-12
+
+### Fixed
+- A wallet's history reaches back about 90 days for real. CoinGecko
+  answers a wallet's trades a week at a time, so ZUUM now reads the last
+  week and then walks back window by window, stopping at 900 trades. The
+  rings of followed wallets on a chart reach as far back as the chart does
+  (up to about three weeks). The line under the list still says exactly
+  how far back the trades go.
+
 ## [0.18.2] - 2026-12-12
 
 ### Fixed
